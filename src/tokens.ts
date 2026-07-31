@@ -1,0 +1,529 @@
+import {ExternalTokenizer, InputStream} from "@lezer/lr"
+import {
+  Mnemonic,
+  DirectiveName,
+  MacroName,
+  Label,
+  Register,
+  SizeKeyword,
+  Identifier,
+  Number,
+  ImmediatePrefix,
+  Here,
+  Star,
+  Slash,
+  Percent,
+  StatementComment,
+  AssignOp,
+  Equals
+} from "./parser.terms.js"
+
+const enum Ch {
+  EOF = -1,
+  Tab = 9,
+  Newline = 10,
+  VerticalTab = 11,
+  FormFeed = 12,
+  Return = 13,
+  Space = 32,
+  Bang = 33,
+  Quote = 34,
+  Hash = 35,
+  Dollar = 36,
+  Percent = 37,
+  Apostrophe = 39,
+  ParenL = 40,
+  ParenR = 41,
+  BracketR = 93,
+  Plus = 43,
+  Minus = 45,
+  Dot = 46,
+  Slash = 47,
+  Zero = 48,
+  One = 49,
+  Nine = 57,
+  Colon = 58,
+  Semicolon = 59,
+  Equals = 61,
+  Backslash = 92,
+  Question = 63,
+  At = 64,
+  UpperA = 65,
+  UpperF = 70,
+  UpperZ = 90,
+  Underscore = 95,
+  LowerA = 97,
+  LowerF = 102,
+  LowerZ = 122,
+  Star = 42
+}
+
+function isDigit(ch: number): boolean {
+  return ch >= Ch.Zero && ch <= Ch.Nine
+}
+
+function isHexDigit(ch: number): boolean {
+  return (
+    isDigit(ch) ||
+    (ch >= Ch.UpperA && ch <= Ch.UpperF) ||
+    (ch >= Ch.LowerA && ch <= Ch.LowerF)
+  )
+}
+
+// Anything above ASCII counts as a letter. Assembly has no character set worth
+// the name, and a symbol with an accent in it, or a zero-width space that a
+// listing dragged in, is still part of the word it stands inside.
+function isLetter(ch: number): boolean {
+  return (
+    (ch >= Ch.UpperA && ch <= Ch.UpperZ) || (ch >= Ch.LowerA && ch <= Ch.LowerZ) || ch > 127
+  )
+}
+
+// A word may open with a dot, because that is how gas spells a directive and
+// how NASM spells a local label; with an `@` or a `?`, because that is how MASM
+// spells a name the programmer did not choose; and with a backslash, because
+// that is how a gas macro spells its own arguments (`\1`, `\@`).
+function isWordStart(ch: number): boolean {
+  return (
+    isLetter(ch) ||
+    ch == Ch.Underscore ||
+    ch == Ch.Dot ||
+    ch == Ch.Question ||
+    ch == Ch.At ||
+    ch == Ch.Backslash
+  )
+}
+
+// `@` closes a word as well as opening one: `printf@PLT` is one symbol, and the
+// relocation on the end of it is not a comment.
+function isWordChar(ch: number): boolean {
+  return (
+    isLetter(ch) ||
+    isDigit(ch) ||
+    ch == Ch.Underscore ||
+    ch == Ch.Dot ||
+    ch == Ch.Question ||
+    ch == Ch.Dollar ||
+    ch == Ch.At
+  )
+}
+
+function isSpace(ch: number): boolean {
+  return ch == Ch.Space || ch == Ch.Tab || ch == Ch.VerticalTab || ch == Ch.FormFeed
+}
+
+function wordSet(from: string): Set<string> {
+  return new Set(from.split(/\s+/).filter(Boolean))
+}
+
+function numbered(prefixes: string, from: number, to: number): string {
+  const out: string[] = []
+  for (const prefix of prefixes.split(" ")) {
+    for (let index = from; index <= to; index++) out.push(prefix + index)
+  }
+  return out.join(" ")
+}
+
+/**
+ * What an assembler does with a word that stands where a statement stands, and
+ * which no instruction set can claim. Everything here is the assembler's own
+ * vocabulary: reserving storage, naming a section, opening a macro.
+ *
+ * `set` and `res` are missing on purpose. Both are directives to some
+ * assemblers and instructions to the Z80, and an instruction is the commoner
+ * reading; a directive spelt `set` is nearly always preceded by the name it
+ * sets, which the label rule catches first.
+ */
+export const DIRECTIVES = wordSet(`
+  db dw dd dq dt do ddq dqword dz
+  defb defw defl defs defm dm dc ds dcb
+  resb resw resd resq rest reso resy resz rb rw rd rq rt
+  byte sbyte word sword dword sdword fword qword tbyte oword
+  real4 real8 real10
+  equ label textequ catstr
+  struc endstruc struct ends union record
+  macro endmacro endm rept endr irp irpc times purge
+  proc endp local
+  section segment org end entry format model stack heap assume invoke
+  public global globl extern extrn common comm static
+  include includelib incbin
+  bits use16 use32 use64 cpu default
+  align alignb even cnop
+  if else elseif endif ifdef ifndef ife
+  list nolist page title subttl xdef xref opt
+`)
+
+/**
+ * The dot-prefixed vocabulary: the GNU assembler's, and the MASM, LC-3 and VAX
+ * words that borrowed the spelling. It is a closed list because a dot-prefixed
+ * word that is not on it is a label: NASM spells a local label `.loop` and
+ * writes no colon after it, and every assembler that took the convention did
+ * the same.
+ */
+export const DOT_DIRECTIVES = wordSet(`
+  .model .stack .code .const .startup .exit .dosseg .fardata .radix .seq
+  .alpha .cref .nocref .lall .sall .xall .listall .repeat .until .untilcxz
+  .while .endw .break .continue .186 .286 .386 .386p .486 .586 .686 .8086
+  .8087 .mmx .xmm .k3d .no87
+  .orig .stringz .blkw .blkb .blkl .blkd .entry .rsset .rsreset .definelabel
+  .align16 .asg .eval .newblock .usect .sect .label .field .bes
+
+  .abort .align .altmacro .arch .arch_extension .arm .ascii .asciz .asciiz
+  .att_syntax .balign .balignw .balignl .bss .byte .code .code16 .code32
+  .code64 .comm .common .cpu .data .dc .dcb .double .ds .eabi_attribute .eject
+  .else .elseif .end .endef .endfunc .endif .endm .endmacro .endr .equ .equiv
+  .eqv .err .error .exitm .extern .fail .file .fill .float .fnend .fnstart
+  .fpu .func .global .globl .gnu_attribute .handlerdata .hidden .hword .ident
+  .if .ifb .ifc .ifdef .ifeq .ifge .ifgt .ifle .iflt .ifnb .ifnc .ifndef
+  .ifne .incbin .include .inst .int .intel_syntax .internal .irp .irpc .lcomm
+  .line .linkonce .list .llong .loc .local .long .ltorg .macro .movsp .mri
+  .noaltmacro .nolist .octa .org .p2align .p2alignl .p2alignw .pad
+  .personality .personalityindex .pool .popsection .previous .print
+  .protected .psize .purgem .pushsection .quad .rept .req .rodata .save
+  .sbttl .scl .section .seh_endprologue .seh_endproc .seh_proc .seh_pushreg
+  .seh_stackalloc .set .setfp .short .single .size .skip .sleb128 .space
+  .stabd .stabn .stabs .string .string8 .string16 .struct .subsection .symver
+  .syntax .tag .text .thumb .thumb_func .thumb_set .title .type .uleb128
+  .unreq .val .version .vsave .warning .weak .weakref .word .zero
+`)
+
+/**
+ * A directive that can only follow the name it is about. This is what tells a
+ * label from a mnemonic on a line that writes no colon: `bdos equ 5h` names
+ * `bdos`, and `message db 'x'` names `message`, because neither `equ` nor `db`
+ * can open a statement of its own once a word already has.
+ */
+const DEFINITION_DIRECTIVES = wordSet(`
+  db dw dd dq dt do ddq dz defb defw defl defs defm dm
+  dc dcb dc.b dc.w dc.l dc.s dc.d ds.b ds.w ds.l ds.s ds.d dcb.b dcb.w dcb.l
+  resb resw resd resq rest reso resy resz rb rw rq
+  byte sbyte word sword dword sdword fword qword tbyte oword
+  real4 real8 real10
+  equ set assign label textequ catstr
+  proc macro struc struct segment section union record ends endp endm
+  .equ .set .equiv .byte .word .long .quad .short .hword .int .octa .single
+  .double .float .ascii .asciz .asciiz .string .space .skip .zero .fill
+  .comm .lcomm .globl .global .type .size .req .struct
+`)
+
+/**
+ * The subset of the above that is also written in front of an operand rather
+ * than in front of a name. `msg BYTE "hi"` declares `msg`, and
+ * `mov byte ptr [x], 1` does not declare `mov`; the `ptr` behind it is what
+ * says so.
+ */
+const QUALIFIES_AN_OPERAND = wordSet(`
+  byte sbyte word sword dword sdword fword qword tbyte oword
+  real4 real8 real10
+`)
+
+/**
+ * A word that qualifies an operand rather than being one. Intel syntax writes
+ * the width of a memory reference in front of it, and MASM writes several more
+ * things the same way.
+ */
+export const SIZE_KEYWORDS = wordSet(`
+  byte sbyte word sword dword sdword fword qword tbyte oword yword zword
+  xmmword ymmword zmmword real4 real8 real10
+  ptr offset short near far dup rel seg wrt strict abs sizeof lengthof
+`)
+
+/**
+ * Registers, from every instruction set the corpus this was measured against
+ * carries. A list is the only way to know one: a register is spelt like any
+ * other word, and the assembler that reads it is the only thing that knows
+ * `d0` names one and `msg` does not.
+ *
+ * A prefix is stripped before the lookup, so `%eax`, `$t0` and `eax` all land
+ * on the same entry, and an assembler that writes no prefix is read as well as
+ * one that insists on it. The cost is a label named `a` or `x` read as a
+ * register, which is the trade every assembly highlighter makes.
+ */
+export const REGISTERS = wordSet(`
+  ${numbered("r", 0, 31)} ${numbered("x w", 0, 31)} ${numbered("f", 0, 31)}
+  ${numbered("d", 0, 31)} ${numbered("s", 0, 31)} ${numbered("q", 0, 31)}
+  ${numbered("b h v", 0, 31)} ${numbered("t", 0, 9)} ${numbered("a", 0, 7)}
+  ${numbered("v", 0, 1)} ${numbered("k", 0, 7)} ${numbered("cr", 0, 8)}
+  ${numbered("dr", 0, 7)} ${numbered("st mm", 0, 7)}
+  ${numbered("xmm ymm zmm", 0, 31)} ${numbered("ft fs fa", 0, 11)}
+  al ah bl bh cl ch dl dh sil dil spl bpl
+  ax bx cx dx si di sp bp ip
+  eax ebx ecx edx esi edi esp ebp eip eflags
+  rax rbx rcx rdx rsi rdi rsp rbp rip rflags flags
+  r8b r9b r10b r11b r12b r13b r14b r15b
+  r8w r9w r10w r11w r12w r13w r14w r15w
+  r8d r9d r10d r11d r12d r13d r14d r15d
+  cs ds es fs gs ss st
+  lr pc fp sb sl cpsr spsr apsr xzr wzr wsp
+  a1 a2 a3 a4 v1 v2 v3 v4 v5 v6 v7 v8
+  sr ccr usp ssp vbr sfc dfc
+  a b c d e f h l i m p r s x y z
+  af bc de hl ix iy ixh ixl iyh iyl psw acc dptr
+  zero at gp tp ra hi lo ctr xer msr
+  xl xh yl yh zl zh
+`)
+
+/**
+ * Every word, number and sigil, read against the slot it stands in. The parser
+ * is asked which slot that is rather than told: a mnemonic can only stand where
+ * a statement can begin, so `stack.canShift(Mnemonic)` is the question, and the
+ * answer separates `byte` the directive from `byte` the size, and `a` the
+ * mnemonic-shaped word from `a` the accumulator.
+ */
+export const words = new ExternalTokenizer((input, stack) => {
+  const start = input.next
+  if (start == Ch.EOF) return
+
+  const statement = stack.canShift(Mnemonic)
+
+  if (isDigit(start)) {
+    // `1:` and `2:` are how gas writes a label it does not want to name.
+    if (statement && digitsThenColon(input)) return acceptLabel(input)
+    scanNumber(input)
+    return input.acceptToken(Number)
+  }
+
+  if (start == Ch.Dollar) return dollar(input, statement)
+  if (start == Ch.Percent) return percent(input, statement)
+  if (start == Ch.Hash) return hash(input, statement)
+
+  // A star in column one is a comment to the 68000 assemblers and to MASM, and
+  // a slash in column one is one to the PDP-8's. Anywhere else the one
+  // multiplies and the other divides, and anywhere else is where the parser has
+  // already begun reading operands.
+  if (start == Ch.Star) return operatorOrComment(input, statement, Star)
+  if (start == Ch.Slash) return operatorOrComment(input, statement, Slash)
+
+  // `=` opens a statement or stands inside an operand, and the two are told
+  // apart here rather than in the grammar, where one rule would have to guess.
+  if (start == Ch.Equals) {
+    input.advance()
+    return input.acceptToken(statement ? AssignOp : Equals)
+  }
+
+  // gas writes the location counter as a bare dot, which is a word start
+  // everywhere else.
+  if (start == Ch.Dot && !isWordChar(input.peek(1))) {
+    input.advance()
+    return input.acceptToken(Here)
+  }
+
+  if (isWordStart(start)) {
+    const word = scanWord(input)
+    return statement ? acceptStatementWord(input, word) : acceptOperandWord(input, word)
+  }
+})
+
+/** `$1F` is hexadecimal, `$t0` is a register and `$` alone is here. */
+function dollar(input: InputStream, statement: boolean): void {
+  if (input.peek(1) == Ch.Dollar) {
+    input.advance()
+    input.advance()
+    return input.acceptToken(Here)
+  }
+
+  if (isHexDigit(input.peek(1))) {
+    let offset = 1
+    while (isHexDigit(input.peek(offset))) offset++
+    // `$a0` is a MIPS register and `$a0` is a 6502 address, and only a word
+    // that cannot be read as hexadecimal settles it. Hexadecimal wins the tie,
+    // because an assembler that prefixes its registers writes far fewer of
+    // them than one that prefixes its addresses writes addresses.
+    if (!isWordChar(input.peek(offset))) {
+      while (offset-- > 0) input.advance()
+      return input.acceptToken(Number)
+    }
+  }
+
+  if (isWordStart(input.peek(1)) || isHexDigit(input.peek(1))) {
+    input.advance()
+    const word = scanWord(input)
+    return statement ? acceptStatementWord(input, word) : acceptOperandWord(input, word)
+  }
+
+  input.advance()
+  input.acceptToken(Here)
+}
+
+/** `%macro` opens a statement, `%eax` is a register and `%1010` is binary. */
+function percent(input: InputStream, statement: boolean): void {
+  const after = input.peek(1)
+
+  if (statement && (isWordStart(after) || after == Ch.Percent)) {
+    input.advance()
+    if (input.next == Ch.Percent) input.advance()
+    scanWord(input)
+    return input.acceptToken(MacroName)
+  }
+
+  if (isWordStart(after)) {
+    input.advance()
+    const word = scanWord(input)
+    return acceptOperandWord(input, word)
+  }
+
+  // `%1010` is binary to a Motorola assembler and `7%3` is a remainder to
+  // everyone else, and what stands in front of the sign is what tells them
+  // apart: a literal opens an operand and a remainder joins two.
+  if (isDigit(after) && !followsAValue(input)) {
+    input.advance()
+    scanNumber(input)
+    return input.acceptToken(Number)
+  }
+
+  input.advance()
+  input.acceptToken(Percent)
+}
+
+function followsAValue(input: InputStream): boolean {
+  const behind = input.peek(-1)
+  return isWordChar(behind) || behind == Ch.ParenR || behind == Ch.BracketR
+}
+
+function operatorOrComment(input: InputStream, statement: boolean, operator: number): void {
+  input.advance()
+  if (!statement) return input.acceptToken(operator)
+
+  while (input.next != Ch.Newline && input.next != Ch.Return && input.next != Ch.EOF) {
+    input.advance()
+  }
+  input.acceptToken(StatementComment)
+}
+
+/** `#define` opens a statement; `#42` prefixes an immediate. */
+function hash(input: InputStream, statement: boolean): void {
+  if (statement && isWordStart(input.peek(1))) {
+    input.advance()
+    scanWord(input)
+    return input.acceptToken(MacroName)
+  }
+
+  input.advance()
+  input.acceptToken(ImmediatePrefix)
+}
+
+function scanWord(input: InputStream): string {
+  let word = String.fromCharCode(input.next)
+  input.advance()
+  while (isWordChar(input.next)) {
+    word += String.fromCharCode(input.next)
+    input.advance()
+  }
+  return word
+}
+
+/**
+ * A number is read to the end of what it is spelt with rather than by radix,
+ * because the radix is written in four places: in front (`0x1F`), behind
+ * (`1Fh`), as a sigil (`$1F`) and nowhere at all. Nothing that opens with a
+ * digit is a symbol in any assembler, so reading the whole run costs nothing
+ * and spares the tokenizer four spellings of the same thing.
+ */
+function scanNumber(input: InputStream): void {
+  input.advance()
+  for (;;) {
+    const ch = input.next
+    if (isLetter(ch) || isDigit(ch) || ch == Ch.Underscore) input.advance()
+    else if (ch == Ch.Dot && isDigit(input.peek(1))) input.advance()
+    else break
+  }
+}
+
+function digitsThenColon(input: InputStream): boolean {
+  let offset = 0
+  while (isDigit(input.peek(offset))) offset++
+  return input.peek(offset) == Ch.Colon
+}
+
+function acceptLabel(input: InputStream): void {
+  while (isDigit(input.next)) input.advance()
+  input.advance()
+  input.acceptToken(Label)
+}
+
+function acceptStatementWord(input: InputStream, word: string): void {
+  // A colon behind it settles the question and no assembler disagrees.
+  if (input.next == Ch.Colon) {
+    input.advance()
+    if (input.next == Ch.Colon) input.advance()
+    return input.acceptToken(Label)
+  }
+
+  const lower = word.toLowerCase()
+
+  if (lower.charCodeAt(0) == Ch.Dot) {
+    const directive = DOT_DIRECTIVES.has(lower) || lower.startsWith(".cfi_")
+    return input.acceptToken(directive ? DirectiveName : Label)
+  }
+
+  if (DIRECTIVES.has(lower)) return input.acceptToken(DirectiveName)
+
+  // Nothing behind it but a directive that needs a name in front: the word is
+  // that name.
+  if (definitionFollows(input)) return input.acceptToken(Label)
+
+  input.acceptToken(Mnemonic)
+}
+
+/**
+ * The IBM assemblers ask a symbol about itself with a letter and an apostrophe
+ * that never closes: `L'TBL` is the length of `TBL`, and `T'`, `S'`, `I'`, `K'`,
+ * `N'`, `D'` and `O'` ask the other questions. Left to the character literal
+ * rule, that apostrophe opens a literal that runs to the end of the line and
+ * takes the rest of the statement with it.
+ */
+const ATTRIBUTE_LETTERS = wordSet("l t s i k n d o")
+
+function acceptOperandWord(input: InputStream, word: string): void {
+  const lower = word.toLowerCase()
+
+  if (
+    input.next == Ch.Apostrophe &&
+    ATTRIBUTE_LETTERS.has(lower) &&
+    isWordStart(input.peek(1))
+  ) {
+    input.advance()
+    scanWord(input)
+    return input.acceptToken(Identifier)
+  }
+
+  if (SIZE_KEYWORDS.has(lower)) return input.acceptToken(SizeKeyword)
+  if (REGISTERS.has(strip(lower))) return input.acceptToken(Register)
+  input.acceptToken(Identifier)
+}
+
+/** A register prefix is decoration; `%eax`, `$t0` and `eax` are one register. */
+function strip(word: string): string {
+  const first = word.charCodeAt(0)
+  return first == Ch.Percent || first == Ch.Dollar ? word.slice(1) : word
+}
+
+function definitionFollows(input: InputStream): boolean {
+  let offset = skipSpace(input, 0)
+
+  // `message_len = $ - message` declares as surely as `equ` does.
+  if (input.peek(offset) == Ch.Equals) return input.peek(offset + 1) != Ch.Equals
+
+  const word = peekWord(input, offset)
+  if (!DEFINITION_DIRECTIVES.has(word.toLowerCase())) return false
+  if (!QUALIFIES_AN_OPERAND.has(word.toLowerCase())) return true
+
+  offset = skipSpace(input, offset + word.length)
+  return peekWord(input, offset).toLowerCase() != "ptr"
+}
+
+function skipSpace(input: InputStream, offset: number): number {
+  while (isSpace(input.peek(offset))) offset++
+  return offset
+}
+
+function peekWord(input: InputStream, offset: number): string {
+  if (!isWordStart(input.peek(offset))) return ""
+
+  let word = ""
+  while (isWordChar(input.peek(offset))) {
+    word += String.fromCharCode(input.peek(offset))
+    offset++
+  }
+  return word
+}

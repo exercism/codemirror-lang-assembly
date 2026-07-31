@@ -1,0 +1,55 @@
+# A semicolon and a double slash always open a comment
+
+; a note
+	ret	; another
+// a third
+
+==>
+
+Program(LineComment,Instruction(Mnemonic),LineComment,LineComment)
+
+# A hash opens one when nothing is attached to it
+
+# a note
+	mov r0,#42	# another
+
+==>
+
+Program(LineComment,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(ImmediatePrefix,Number))),LineComment)
+
+# An at-sign opens one when nothing is attached to it
+
+	bl printf@PLT	@ a note
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Identifier))),LineComment)
+
+# A star and a slash open one only where a statement could have stood
+
+* a note
+	mov ax,2*3
+/ another
+	TAD X
+
+==>
+
+Program(StatementComment,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Number,Star,Number))),StatementComment,Instruction(Mnemonic,Operands(Operand(Register))))
+
+# A block comment is a block comment anywhere
+
+/* a note */
+	mov ax,/* here */1
+
+==>
+
+Program(BlockComment,Instruction(Mnemonic,Operands(Operand(Register),",",BlockComment,Operand(Number))))
+
+# A backslash carries a statement onto the next line
+
+	invoke GetStdHandle, \
+	       STD_OUTPUT_HANDLE
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Identifier),",",Continuation,Operand(Identifier))))

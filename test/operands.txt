@@ -1,0 +1,49 @@
+# Registers are read whether the assembler prefixes them or not
+
+	movq	%rsp, %rbp
+	mov rbp,rsp
+	move.l d0,-(sp)
+	add $t0,$t1,$zero
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(ArithOp,Parens("(",Operands(Operand(Register)),")")))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(Register))))
+
+# Hexadecimal is written in four places
+
+	mov ax,0x1F
+	mvi a,1Fh
+	lda $1F
+	mov al,0b11111
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Number))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Number))),Instruction(Mnemonic,Operands(Operand(Number))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Number))))
+
+# An immediate carries a hash and a width carries a word
+
+	mov r0,#42
+	mov byte ptr [rbp+8],1
+	ldmia r0!,{r4-r7}
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Register),",",Operand(ImmediatePrefix,Number))),Instruction(Mnemonic,Operands(Operand(SizeKeyword,SizeKeyword,Brackets("[",Operands(Operand(Register,ArithOp,Number)),"]")),",",Operand(Number))),Instruction(Mnemonic,Operands(Operand(Register,Bang),",",Operand(Braces("{",Operands(Operand(Register,ArithOp,Register)),"}")))))
+
+# A literal ends at its line, closed or not
+
+	db "Hello", 0x0a
+	mvi a,'A'
+	db `%ld\n`,0
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(String),",",Operand(Number))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Char))),Directive(DirectiveName,Operands(Operand(RawString),",",Operand(Number))))
+
+# An IBM assembler asks a symbol about itself with an apostrophe
+
+	MVC   PG(L'PG),=CL8'abc'
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Identifier,Parens("(",Operands(Operand(Identifier)),")")),",",Operand(Equals,Identifier,Char))))

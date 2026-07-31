@@ -1,0 +1,191 @@
+// Assembly grammar for the Lezer parser system.
+//
+// There is no assembly language. There is a shape that every assembler agrees
+// on and a vocabulary that none of them share, so this grammar is written for
+// the shape and asks tokens.ts for the vocabulary.
+//
+// The shape is one statement to a line:
+//
+//     label:   mnemonic   operand, operand    ; comment
+//
+// Everything an assembler argues about sits inside those four slots. Whether a
+// register is written `%eax`, `eax`, `$t0`, `d0` or `A`; whether hexadecimal is
+// `0x1F`, `1Fh`, `$1F` or `%00011111`; whether a comment opens with `;`, `#`,
+// `//`, `@` or a `*` in column one; whether an operand is `[rbp+8]`, `4(%esp)`,
+// `-(SP)` or `{r4-r7}`. A grammar written for one assembler is wrong about the
+// next one, so this one is written for none of them and reads the slots.
+//
+// That means the parse tree says less than a language grammar's does. There is
+// no addressing-mode node, because two assemblers spell the same mode
+// differently and a third gives the same spelling to another mode. An operand
+// is a run of atoms, and what the atoms mean is the assembler's business.
+//
+// Four things decide the slots, and they are the whole of tokens.ts.
+//
+// **The first word of a line is not the first word of a statement.** `main:` is
+// a label and `mov` is a mnemonic and `.text` is a directive, and all three are
+// a word at the start of a line. A colon settles it when there is one. When
+// there is none the word behind it does: `bdos equ 5h` declares `bdos`, because
+// `equ` can only follow a name, and `push a` does not, because `a` cannot.
+//
+// **A word means one thing in a statement and another in an operand.** `byte`
+// is a directive that reserves one and a size that qualifies one; `a` is a
+// mnemonic-shaped word and the accumulator. The parser knows which slot it is
+// in, so the tokenizer asks it rather than guessing, and hands back a different
+// token for each.
+//
+// **A sigil is not a sigil.** `$` is hexadecimal to a 6502 assembler, an
+// immediate to gas, a register prefix to a MIPS one and the current address to
+// NASM. `%` is a register, a binary literal or a preprocessor word. `#` is an
+// immediate or a comment. The character after it, and the slot it stands in,
+// decide which; no token rule can see either.
+//
+// **A comment character is also an operator.** `#` opens a comment when a
+// space follows and prefixes an immediate when a digit does; `@` opens one when
+// a space follows and joins a symbol to a relocation when it does not. Both of
+// those are decided by the character behind them, which a token rule can read.
+// `*` and `/` are decided by where they stand: each opens a comment in column
+// one, to the 68000 assemblers and to the PDP-8's, and multiplies or divides
+// everywhere else. No token rule can see that, so those two are the comments
+// the tokenizer opens by hand.
+
+// A line, not a statement, is the unit. Assembly has no statement terminator
+// and no way to continue one but a backslash, so the newline carries the whole
+// weight of ending anything, and every position in tokens.ts is derived from
+// where the parser stands inside a line.
+//
+// The last line is written out rather than terminated, because a file need not
+// end in a newline and a line that ends at the end of the file is not an error.
+@top Program { (line newline)* line }
+
+line { Label* statement? }
+
+statement { Instruction | Directive | Preprocessor | Assignment | Data }
+
+Instruction { Mnemonic Operands? }
+
+Directive { DirectiveName Operands? }
+
+Preprocessor { MacroName Operands? }
+
+// `message_len = $ - message` is a directive spelt as punctuation, and the only
+// statement in assembly that opens with something other than a word. An `=`
+// inside an operand is a different token, because it means something else
+// there: `ldr r0,=msg` loads from a literal pool, and the IBM assemblers write
+// a line's commentary in the operand field with no marker in front of it.
+Assignment { AssignOp Operands? }
+
+// `one: 1` puts a value where a statement stands, and a listing file puts the
+// address it was assembled to in front of every line. Neither is an
+// instruction, and a grammar that only knows instructions calls both an error.
+Data { Operands }
+
+// A trailing comma is not an error in any assembler that takes a list, an empty
+// slot between two commas is how gas writes "the default" to `.p2align`, and a
+// leading one is how a directive says it wants no first argument.
+Operands { Operand ("," Operand?)* | ("," Operand?)+ }
+
+Operand { operandPart+ }
+
+operandPart {
+  Register |
+  Identifier |
+  Number |
+  String |
+  RawString |
+  Char |
+  SizeKeyword |
+  Here |
+  ImmediatePrefix |
+  ArithOp |
+  Star |
+  Slash |
+  Percent |
+  CompareOp |
+  Equals |
+  ":" |
+  Bang |
+  "?" |
+  Parens |
+  Brackets |
+  Braces
+}
+
+// Brackets are an addressing mode to Intel syntax, an index to gas and a
+// register list to ARM, so all three are read as a group of operands and left
+// at that.
+Parens { "(" Operands? ")" }
+
+Brackets { "[" Operands? "]" }
+
+Braces { "{" Operands? "}" }
+
+@skip { space | Continuation | BlockComment | LineComment | StatementComment }
+
+@tokens {
+  space { $[ \t\u{b}\u{c}]+ }
+
+  newline { "\n" | "\r" "\n"? }
+
+  Continuation { "\\" $[ \t]* ("\n" | "\r" "\n"?) }
+
+  BlockComment { "/*" blockCommentRest }
+  blockCommentRest { ![*] blockCommentRest | "*" blockCommentAfterStar }
+  blockCommentAfterStar { "/" | "*" blockCommentAfterStar | ![/*] blockCommentRest }
+
+  // A semicolon and a double slash always open a comment. A hash and an at-sign
+  // open one only when nothing is attached behind them: `#42` is an immediate,
+  // `#define` is a preprocessor word and `printf@PLT` is a symbol, but `# note`
+  // and `@ note` are what an assembler programmer writes at the end of a line.
+  LineComment {
+    (";" | "//") ![\n]* |
+    "#" ![\n\r0-9A-Za-z_$%'\"(+\-] ![\n]* |
+    "@" ![\n\r0-9A-Za-z_.?@$] ![\n]*
+  }
+
+  // An unterminated literal ends at the line, not at the next quote three
+  // screens down. Assembly is full of a lone apostrophe standing for a
+  // character and of quotes inside comments the stripper has already cut.
+  String { "\"" (!["\\\n] | "\\" ![\n])* "\""? }
+  RawString { "`" (![`\\\n] | "\\" ![\n])* "`"? }
+  Char { "'" (!['\\\n] | "\\" ![\n])* "'"? }
+
+  // The star, the slash and the percent are missing on purpose. Lezer's own
+  // tokenizer runs before an external one and settles the token where it can,
+  // so any of them read as an operator here would never reach the tokenizer
+  // that has to decide whether this one opens a comment, names a register or
+  // opens a preprocessor word.
+  ArithOp { $[+\-&|^~] }
+  CompareOp { "==" | "!=" | "<=" | ">=" | "<<" | ">>" | "<" | ">" }
+
+  // ARM writes writeback as a bang, which is a name a style rule can reach and
+  // a bare `!` is not.
+  Bang { "!" }
+
+  "," "(" ")" "[" "]" "{" "}" ":" "?"
+
+  @precedence { BlockComment, LineComment }
+  @precedence { CompareOp, Bang }
+  @precedence { CompareOp, ArithOp }
+}
+
+@external tokens words from "./tokens" {
+  Mnemonic,
+  DirectiveName,
+  MacroName,
+  Label,
+  Register,
+  SizeKeyword,
+  Identifier,
+  Number,
+  ImmediatePrefix,
+  Here,
+  Star,
+  Slash,
+  Percent,
+  StatementComment,
+  AssignOp,
+  Equals
+}
+
+@detectDelim

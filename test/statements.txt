@@ -1,0 +1,55 @@
+# A label is a word with a colon behind it
+
+main:
+    ret
+
+==>
+
+Program(Label,Instruction(Mnemonic))
+
+# A label needs no colon when a directive that names one follows
+
+bdos	equ	5h
+message db 'hi'
+message_len = $ - message
+
+==>
+
+Program(Label,Directive(DirectiveName,Operands(Operand(Number))),Label,Directive(DirectiveName,Operands(Operand(Char))),Label,Assignment(AssignOp,Operands(Operand(Here,ArithOp,Identifier))))
+
+# A dot opens a directive to gas and a local label to NASM
+
+.globl main
+.toploop
+    jmp .toploop
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Identifier))),Label,Instruction(Mnemonic,Operands(Operand(Identifier))))
+
+# A number with a colon is the label gas writes when it will not name one
+
+1:
+    b 1b
+
+==>
+
+Program(Label,Instruction(Mnemonic,Operands(Operand(Number))))
+
+# A preprocessor word opens a statement of its own
+
+%macro prolog 1
+#define SIZE 40
+
+==>
+
+Program(Preprocessor(MacroName,Operands(Operand(Identifier,Number))),Preprocessor(MacroName,Operands(Operand(Identifier,Number))))
+
+# A value can stand where a statement stands
+
+one:         1
+0000  0000  1 .entry	main,0
+
+==>
+
+Program(Label,Data(Operands(Operand(Number))),Data(Operands(Operand(Number,Number,Number,Identifier,Identifier),",",Operand(Number))))
