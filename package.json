@@ -29,12 +29,12 @@
     "build-debug": "lezer-generator src/assembly.grammar --names -o src/parser.js && cm-buildhelper src/assembly.ts",
     "prepare": "npm run build",
     "test": "npm run build && node --test \"test/*.test.ts\"",
-    "corpus": "npm run build && node test/corpus.ts"
+    "corpus": "npm run build && node test/corpus.ts",
+    "fuzz": "npm run build && node ../lezer-survey/src/cli.ts fuzz"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.0.0",
     "@codemirror/language": "^6.0.0",
-    "@lezer/common": "^1.0.0",
     "@lezer/highlight": "^1.0.0",
     "@lezer/lr": "^1.0.0"
   },
