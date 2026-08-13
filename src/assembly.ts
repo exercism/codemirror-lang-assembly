@@ -27,6 +27,9 @@ export const assemblyLanguage = LRLanguage.define({
         Char: t.character,
         Here: t.atom,
         ImmediatePrefix: t.operator,
+        // The Ctrl-Z a DOS assembler wrote at the end of a file, and
+        // whatever somebody left behind it.
+        EndMarker: t.comment,
         "LineComment StatementComment": t.lineComment,
         BlockComment: t.blockComment,
         Continuation: t.escape,

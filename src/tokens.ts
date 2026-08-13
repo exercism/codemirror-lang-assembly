@@ -1,4 +1,4 @@
-import {ExternalTokenizer, InputStream} from "@lezer/lr"
+import {ExternalTokenizer, InputStream, Stack} from "@lezer/lr"
 import {
   Mnemonic,
   DirectiveName,
@@ -15,7 +15,9 @@ import {
   Percent,
   StatementComment,
   AssignOp,
-  Equals
+  Equals,
+  BlockOpen,
+  BraceOpen
 } from "./parser.terms.js"
 
 const enum Ch {
@@ -55,7 +57,8 @@ const enum Ch {
   LowerA = 97,
   LowerF = 102,
   LowerZ = 122,
-  Star = 42
+  Star = 42,
+  BraceL = 123
 }
 
 function isDigit(ch: number): boolean {
@@ -526,4 +529,35 @@ function peekWord(input: InputStream, offset: number): string {
     offset++
   }
   return word
+}
+
+
+// bass and armips brace a run of lines, `scope AA {` and `if cond {`, where
+// every other assembler's brace holds operands: a register list to ARM, a mask
+// to AVX. The two are the same character and only what follows it says which.
+// A brace that ends its own line opens the block, because a list has its
+// contents behind it and a block has them underneath.
+export const braces = new ExternalTokenizer((input: InputStream, stack: Stack) => {
+  if (input.next != Ch.BraceL) return
+  input.advance()
+  input.acceptToken(opensABlock(input) ? BlockOpen : BraceOpen)
+})
+
+function opensABlock(input: InputStream): boolean {
+  let ahead = 0
+  while (input.peek(ahead) == Ch.Space || input.peek(ahead) == Ch.Tab) ahead++
+  if (opensAComment(input, ahead)) {
+    while (!endsTheLine(input.peek(ahead))) ahead++
+  }
+  return endsTheLine(input.peek(ahead))
+}
+
+function endsTheLine(ch: number): boolean {
+  return ch == Ch.Newline || ch == Ch.Return || ch == Ch.EOF
+}
+
+function opensAComment(input: InputStream, at: number): boolean {
+  const ch = input.peek(at)
+  if (ch == Ch.Semicolon) return true
+  return ch == Ch.Slash && input.peek(at + 1) == Ch.Slash
 }

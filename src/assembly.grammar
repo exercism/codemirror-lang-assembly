@@ -58,7 +58,12 @@
 // end in a newline and a line that ends at the end of the file is not an error.
 @top Program { (line newline)* line }
 
-line { Label* statement? }
+line { Label* statement? Block? }
+
+// A brace that ends its line holds lines and not operands. bass writes
+// `scope AA {` and armips writes `if cond {`, and the closing brace stands on
+// a line of its own.
+Block { BlockOpen (newline line)* newline "}" }
 
 statement { Instruction | Directive | Preprocessor | Assignment | Data }
 
@@ -118,9 +123,9 @@ Parens { "(" Operands? ")" }
 
 Brackets { "[" Operands? "]" }
 
-Braces { "{" Operands? "}" }
+Braces { BraceOpen Operands? "}" }
 
-@skip { space | Continuation | BlockComment | LineComment | StatementComment }
+@skip { space | Continuation | BlockComment | LineComment | StatementComment | EndMarker }
 
 @tokens {
   space { $[ \t\u{b}\u{c}]+ }
@@ -128,6 +133,11 @@ Braces { "{" Operands? "}" }
   newline { "\n" | "\r" "\n"? }
 
   Continuation { "\\" $[ \t]* ("\n" | "\r" "\n"?) }
+
+  // A DOS text file ends at a Ctrl-Z and the bytes behind it are not part of
+  // it. Every assembler of that era wrote one out, and the source of MS-DOS
+  // itself still carries one at the end of every file.
+  EndMarker { "\u{1a}" _* }
 
   BlockComment { "/*" blockCommentRest }
   blockCommentRest { ![*] blockCommentRest | "*" blockCommentAfterStar }
@@ -150,7 +160,8 @@ Braces { "{" Operands? "}" }
   RawString { "`" (![`\\\n] | "\\" ![\n])* "`"? }
   Char { "'" (!['\\\n] | "\\" ![\n])* "'"? }
 
-  // The star, the slash and the percent are missing on purpose. Lezer's own
+  // The star, the slash, the percent and the opening brace are missing on
+  // purpose. Lezer's own
   // tokenizer runs before an external one and settles the token where it can,
   // so any of them read as an operator here would never reach the tokenizer
   // that has to decide whether this one opens a comment, names a register or
@@ -162,12 +173,14 @@ Braces { "{" Operands? "}" }
   // a bare `!` is not.
   Bang { "!" }
 
-  "," "(" ")" "[" "]" "{" "}" ":" "?"
+  "," "(" ")" "[" "]" "}" ":" "?"
 
   @precedence { BlockComment, LineComment }
   @precedence { CompareOp, Bang }
   @precedence { CompareOp, ArithOp }
 }
+
+@external tokens braces from "./tokens" { BlockOpen[@name="{"], BraceOpen[@name="{"] }
 
 @external tokens words from "./tokens" {
   Mnemonic,

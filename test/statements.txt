@@ -53,3 +53,18 @@ one:         1
 ==>
 
 Program(Label,Data(Operands(Operand(Number))),Data(Operands(Operand(Number,Number,Number,Identifier,Identifier),",",Operand(Number))))
+
+# bass braces a run of lines, and a register list is still a list
+
+scope AA {
+	nop
+}
+push {r0, r1}
+
+==>
+
+Program(
+  Instruction(Mnemonic,Operands(Operand(Identifier))),
+  Block("{",Instruction(Mnemonic),"}"),
+  Instruction(Mnemonic,Operands(Operand(Braces(
+    "{",Operands(Operand(Register),",",Operand(Register)),"}")))))

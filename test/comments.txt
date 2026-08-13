@@ -53,3 +53,12 @@ Program(BlockComment,Instruction(Mnemonic,Operands(Operand(Register),",",BlockCo
 ==>
 
 Program(Directive(DirectiveName,Operands(Operand(Identifier),",",Continuation,Operand(Identifier))))
+
+# A DOS file ends at a Ctrl-Z
+
+nop
+
+
+==>
+
+Program(Instruction(Mnemonic),EndMarker)

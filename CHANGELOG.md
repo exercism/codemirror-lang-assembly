@@ -1,3 +1,28 @@
+## 0.2.0 (2026-08-13)
+
+Two things, and between them they were most of what this grammar could not read.
+
+**A brace may hold lines.** bass and armips write `scope AA {` and `if cond {`
+with the statements underneath and the closing brace on a line of its own, where
+every other assembler's brace holds operands: a register list to ARM, a mask to
+AVX. The two are the same character and only what follows says which, so a brace
+that ends its own line opens the block and one with operands behind it is the
+list it always was. That decision sits in the tokenizer, which meant taking the
+brace out of the built-in token set: Lezer's own tokenizer runs first and
+settles what it can, which is why the star and the slash were already left out.
+
+**A DOS file ends at a Ctrl-Z.** The bytes behind it are not part of the file,
+which every assembler of that era knew and which the published source of MS-DOS
+still relies on. 154 files in the corpus carry one.
+
+Over 11155 published files of assembly, 88.61% parsed with no error node before
+this release and 95.19% do. Error nodes fall from 29349 to 11327.
+
+What is left is a parenthesised group written across several lines, which the
+RISC-V test macros do; Merlin's `]name`, the Apple II assembler's local label;
+and objdump listings with the C source interleaved, which is a corpus problem
+and not a grammar one.
+
 ## 0.1.1 (2026-08-06)
 
 The repository link, which npm renders as a link and a browser cannot follow
