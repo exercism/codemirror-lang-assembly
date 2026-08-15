@@ -17,7 +17,8 @@ import {
   AssignOp,
   Equals,
   BlockOpen,
-  BraceOpen
+  BraceOpen,
+  RawString
 } from "./parser.terms.js"
 
 const enum Ch {
@@ -58,6 +59,8 @@ const enum Ch {
   LowerF = 102,
   LowerZ = 122,
   Star = 42,
+  Backtick = 96,
+  UpperC = 67,
   BraceL = 123
 }
 
@@ -297,6 +300,14 @@ export const words = new ExternalTokenizer((input, stack) => {
   if (start == Ch.Star) return operatorOrComment(input, statement, Star)
   if (start == Ch.Slash) return operatorOrComment(input, statement, Slash)
 
+  // A capital C opening a statement is GNU MP's comment character, and GNU MP
+  // is the assembly that ships inside everybody else's tree. It has to be the
+  // whole of the word: `CALL` is a mnemonic and `C:` is a label.
+  if (start == Ch.UpperC && statement && isSpace(input.peek(1))) {
+    input.advance()
+    return operatorOrComment(input, true, StatementComment)
+  }
+
   // `=` opens a statement or stands inside an operand, and the two are told
   // apart here rather than in the grammar, where one rule would have to guess.
   if (start == Ch.Equals) {
@@ -533,6 +544,55 @@ function peekWord(input: InputStream, offset: number): string {
 
 
 // bass and armips brace a run of lines, `scope AA {` and `if cond {`, where
+// A backtick opens a quote, and what closes it depends on who is reading. An
+// assembler closes it with another backtick and never crosses a line. m4
+// closes it with an apostrophe, counts the pairs on the way, and thinks
+// nothing of running over twenty lines: `ifdef(`OPERATION_addlsh2_n',`` opens a
+// block of assembly that ends in `')` further down, and GNU MP's `.asm` files
+// are written that way from top to bottom.
+//
+// So the quote is read as m4's when an apostrophe closes it and as the
+// assembler's otherwise, and an unbalanced one ends at its line rather than
+// taking the rest of the file with it.
+export const rawString = new ExternalTokenizer((input: InputStream) => {
+  if (input.next != Ch.Backtick) return
+
+  const end = quoteEnd(input)
+  for (let i = 0; i < end; i++) input.advance()
+  input.acceptToken(RawString)
+})
+
+/// How far a quote may be looked ahead for its close. The whole file would be
+/// the honest answer and a quadratic one, since a file that leaves a backtick
+/// unbalanced usually leaves several.
+const quoteReach = 65536
+
+/// How far the quote opening at the cursor runs. m4's balanced apostrophe wins
+/// where there is one, the assembler's closing backtick on the same line comes
+/// next, and a quote that neither closes ends where its line does.
+function quoteEnd(input: InputStream): number {
+  let depth = 0
+  let lineEnd = -1
+  let sameLineBacktick = -1
+  for (let ahead = 0; ; ahead++) {
+    const ch = input.peek(ahead)
+    if (ch == Ch.EOF || ahead > quoteReach) {
+      return sameLineBacktick > 0 ? sameLineBacktick : lineEnd < 0 ? ahead : lineEnd
+    }
+    if (lineEnd < 0 && endsTheLine(ch)) lineEnd = ahead
+    if (ch == Ch.Backslash && input.peek(ahead + 1) != Ch.EOF) {
+      ahead++
+      continue
+    }
+    if (ch == Ch.Backtick) {
+      depth++
+      if (depth == 2 && lineEnd < 0 && sameLineBacktick < 0) sameLineBacktick = ahead + 1
+    } else if (ch == Ch.Apostrophe && !--depth) {
+      return ahead + 1
+    }
+  }
+}
+
 // every other assembler's brace holds operands: a register list to ARM, a mask
 // to AVX. The two are the same character and only what follows it says which.
 // A brace that ends its own line opens the block, because a list has its

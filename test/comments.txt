@@ -62,3 +62,41 @@ nop
 ==>
 
 Program(Instruction(Mnemonic),EndMarker)
+
+# m4 drops a dnl line, and GNU MP's assembly is an m4 template
+
+dnl  a comment m4 drops, with (unbalanced prose
+	nop
+
+==>
+
+Program(LineComment,Instruction(Mnemonic))
+
+# A capital C opening a statement is GNU MP's comment character
+
+C      cycles/limb, and (an unbalanced paren
+	nop
+
+==>
+
+Program(StatementComment,Instruction(Mnemonic))
+
+# An m4 quote opens on a backtick and closes on an apostrophe
+
+define(`rp',`r16')
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Parens(
+  "(",Operands(Operand(RawString),",",Operand(RawString)),")")))))
+
+# And it nests, and runs over as many lines as it likes
+
+ifdef(`OPERATION_addlsh2_n',`
+	addq	r1, r2
+')
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Parens(
+  "(",Operands(Operand(RawString),",",Operand(RawString)),")")))))

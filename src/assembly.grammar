@@ -147,17 +147,22 @@ Braces { BraceOpen Operands? "}" }
   // open one only when nothing is attached behind them: `#42` is an immediate,
   // `#define` is a preprocessor word and `printf@PLT` is a symbol, but `# note`
   // and `@ note` are what an assembler programmer writes at the end of a line.
+  //
+  // `dnl` is the fourth, and it belongs to m4 rather than to any assembler.
+  // GNU MP's assembly is an m4 template and is the most widely vendored
+  // assembly there is, so the word turns up in every tree that has ever built
+  // a bignum.
   LineComment {
     (";" | "//") ![\n]* |
     "#" ![\n\r0-9A-Za-z_$%'\"(+\-] ![\n]* |
-    "@" ![\n\r0-9A-Za-z_.?@$] ![\n]*
+    "@" ![\n\r0-9A-Za-z_.?@$] ![\n]* |
+    "dnl" (![\n\r0-9A-Za-z_] ![\n]*)?
   }
 
   // An unterminated literal ends at the line, not at the next quote three
   // screens down. Assembly is full of a lone apostrophe standing for a
   // character and of quotes inside comments the stripper has already cut.
   String { "\"" (!["\\\n] | "\\" ![\n])* "\""? }
-  RawString { "`" (![`\\\n] | "\\" ![\n])* "`"? }
   Char { "'" (!['\\\n] | "\\" ![\n])* "'"? }
 
   // The star, the slash, the percent and the opening brace are missing on
@@ -179,6 +184,11 @@ Braces { BraceOpen Operands? "}" }
   @precedence { CompareOp, Bang }
   @precedence { CompareOp, ArithOp }
 }
+
+// A backtick opens a quote that a backtick closes to an assembler and an
+// apostrophe closes to m4, and the m4 one nests and runs over as many lines as
+// it likes. Counting that is a tokenizer's job.
+@external tokens rawString from "./tokens" { RawString }
 
 @external tokens braces from "./tokens" { BlockOpen[@name="{"], BraceOpen[@name="{"] }
 
