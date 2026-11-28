@@ -46,6 +46,17 @@ export interface Vocabulary {
    * behind or ahead, as they do to the GNU assembler.
    */
   numericLabelReferences?: boolean
+  /**
+   * Whether every register is written with a `$` in front, as MIPS writes
+   * `$t0` and `$31`. A word after a `$` is then a register or a name, never a
+   * hexadecimal number, and a word without one is never a register. The
+   * registers are listed without the `$`.
+   */
+  dollarRegisters?: boolean
+  /** Whether `#` always opens a comment, as it does to the MIPS assemblers. */
+  hashComments?: boolean
+  /** Whether `%count` in an operand is a macro parameter, as MARS writes one. */
+  percentParameters?: boolean
 }
 
 export function wordSet(from: string): Set<string> {

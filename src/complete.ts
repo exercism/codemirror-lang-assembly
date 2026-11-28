@@ -44,7 +44,7 @@ const WORD = /[%$.\w?@]*$/
 const STATEMENT_START = /^\s*((%%|\.\.@|\.)?[\w$?@.]+::?\s*)*$/
 
 // A statement whose next word is a new name, which completion can't know.
-const NAMES_SOMETHING = /^\s*(%[ix]?(define|xdefine|assign|macro|imacro|undef|deftok|defstr|strlen)|struc|\.macro|\.set|\.equ)\s+$/i
+const NAMES_SOMETHING = /^\s*(%[ix]?(define|xdefine|assign|macro|imacro|undef|deftok|defstr|strlen)|struc|\.macro|\.set|\.equ|\.eqv)\s+$/i
 
 function options(words: Iterable<string>, type: string): Completion[] {
   return [...words].map((label) => ({label, type}))
@@ -107,10 +107,11 @@ export function assemblyCompletionSource(vocabulary: CompletionVocabulary): Comp
 
     const names = namesInScope(tree, state.doc, pos, style)
 
+    const parameters = names
+      .filter((name) => name.macroParameter)
+      .map((name) => ({label: name.name, type: name.type}))
     // A gas macro writes its parameters as `\name`.
-    if (before.endsWith("\\")) {
-      return result(names.filter((name) => name.macroParameter).map((name) => ({label: name.name, type: name.type})))
-    }
+    if (before.endsWith("\\")) return result(parameters)
 
     if (STATEMENT_START.test(before)) {
       if (word.text.startsWith("%") && !word.text.startsWith("%%")) return result(preprocessor)
@@ -123,6 +124,10 @@ export function assemblyCompletionSource(vocabulary: CompletionVocabulary): Comp
     const declared = names
       .filter((name) => name.type != "macro" && !name.macroParameter)
       .map((name) => ({label: name.name, type: name.type}))
+    // MARS writes a macro's parameters as `%name`.
+    if (word.text.startsWith("%") && parameters.some((name) => name.label.startsWith("%"))) {
+      return result(parameters.filter((name) => name.label.startsWith("%")))
+    }
     // An immediate such as `#SIZE` can only be a number or a constant.
     if (before.endsWith("#")) return result(declared.filter((name) => name.type == "constant"))
     return result([...operand, ...declared])

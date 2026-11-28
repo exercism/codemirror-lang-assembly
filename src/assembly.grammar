@@ -59,9 +59,10 @@
 @top Program { (line newline)* line }
 
 // A dialect hands the tokenizer one instruction set's vocabulary in place of
-// the shared one. `x86` reads NASM, as written for x86-64, and `arm64` reads
-// the GNU assembler, as written for AArch64.
-@dialects { x86, arm64 }
+// the shared one. `x86` reads NASM, as written for x86-64, `arm64` reads the
+// GNU assembler, as written for AArch64, and `mips` reads MARS, as written for
+// MIPS32.
+@dialects { x86, arm64, mips }
 
 line { Label* statement? Block? }
 

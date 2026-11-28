@@ -5,7 +5,7 @@
 This is Exercism's fork of
 [`@codincod/codemirror-lang-assembly`](https://codeberg.org/reeven/codemirror-lang-assembly)
 by CodinCod, released under the MIT license. Exercism uses it in the x86-64
-Assembly and ARM64 Assembly editors on [exercism.org](https://exercism.org). Our changes live on
+Assembly, ARM64 Assembly and MIPS Assembly editors on [exercism.org](https://exercism.org). Our changes live on
 the `exercism` branch, and are published as `@exercism/codemirror-lang-assembly`.
 
 The shared grammar still reads every assembler. The fork adds dialects to it.
@@ -36,10 +36,20 @@ AArch64:
   alias in `ldr x0, [hi]`.
 - `1b` and `1f` refer to the numeric label `1:`.
 
+The third dialect is `mips`, which reads MIPS32 as MARS assembles it. MARS
+is the simulator that runs the MIPS track's tests.
+
+- Every register has a `$` in front: `$t0`, `$a0`, `$zero`, `$31` and
+  `$f12`. `$a0` is a register, never a hexadecimal number, and a word without
+  a `$`, such as `sp`, is a name.
+- `#` always opens a comment, so `#note` with no space after it is one too.
+- `%count` is a macro parameter, as in `.macro incr(%count)`, and
+  `.end_macro` closes the macro.
+
 In the shared grammar and every dialect, `#:lo12:msg`, `#~32` and a gas
 macro's `#\offset` are immediates, and `.copy_\name:` is one label.
 
-The package has three entry points:
+The package has four entry points:
 
 - `assembly()` is upstream's support for every assembler.
 - `x86_64Assembly()` is the support for x86-64 NASM, as used on Exercism's
@@ -78,8 +88,24 @@ The package has three entry points:
   - Indentation with labels at the margin and instructions one unit in, and
     `//` for toggling comments.
 
+- `mipsAssembly()` is the support for MIPS32 as MARS assembles it, as used
+  on Exercism's MIPS Assembly track. It offers:
+  - Completion of the MIPS32 instructions and the MARS pseudo-instructions,
+    such as `li`, `la`, `move` and `blt`, where a statement starts, and of
+    MARS's directives.
+  - Completion of the registers in an operand, by name and by number.
+  - Snippets for `.text` with a global function, `.data` with a string, a
+    function that saves `$ra` and `$s0` on the stack, a loop, an if and else,
+    the syscalls that print a string, print an integer, read an integer and
+    exit, and `.macro`.
+  - The names declared in the file: labels, `.eqv` constants and macros.
+    After `%` inside a macro, its parameters are offered.
+  - Folding of `.macro` blocks, and of the lines under a label.
+  - Indentation with labels at the margin and instructions one unit in, and
+    `#` for toggling comments.
+
 Nothing is offered inside comments and strings, or where a new name is being
-written after `%define`, `%macro`, `.equ` or `.macro`.
+written after `%define`, `%macro`, `.equ`, `.eqv` or `.macro`.
 
 The grammar reads `;` as a comment in every dialect. The GNU assembler for
 AArch64 reads it as a statement separator, but none of the track's solutions
@@ -89,21 +115,22 @@ use it that way.
 
 The line structure lives in `src/assembly.grammar` and `src/tokens.ts`, and
 knows no instruction set. Each instruction set has its own files, such as these
-for x86-64 (ARM64 has the same three, named `arm64-*`):
+for x86-64 (ARM64 and MIPS have the same three, named `arm64-*` and `mips-*`):
 
 - `src/x86-64-vocabulary.ts` lists the registers, directives and size keywords
   that the tokenizer reads, as a `Vocabulary`.
 - `src/x86-64-mnemonics.ts` lists the mnemonics offered by completion.
 - `src/x86-64.ts` builds the language, the completion and the snippets.
 
-To add another one, such as MIPS:
+To add another one, such as RISC-V:
 
 1. Name a dialect in `@dialects` in the grammar, and declare its
    `Dialect_<name>` term in `src/parser.terms.d.ts`.
 2. Write its vocabulary, and list it in `src/dialects.ts`. `src/vocabulary.ts`
    describes each field. The optional fields cover a register suffix such as
-   ARM64's `.16b`, keywords that only count at the end of a line, and gas's
-   `1b` and `1f`.
+   ARM64's `.16b`, keywords that only count at the end of a line, gas's
+   `1b` and `1f`, registers written with a `$`, `#` as a comment and
+   `%name` macro parameters.
 3. Build its entry point from `assemblyCompletionSource` (in `src/complete.ts`)
    and `assemblyLayout` (in `src/layout.ts`). Both take the instruction set's
    own words. For a GNU assembler dialect, pass `labels: "gas"` to both, and

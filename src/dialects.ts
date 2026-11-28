@@ -1,7 +1,8 @@
-import {Dialect_x86, Dialect_arm64} from "./parser.terms.js"
+import {Dialect_x86, Dialect_arm64, Dialect_mips} from "./parser.terms.js"
 import {Vocabulary} from "./vocabulary.js"
 import {x86Vocabulary} from "./x86-64-vocabulary.js"
 import {arm64Vocabulary} from "./arm64-vocabulary.js"
+import {mipsVocabulary} from "./mips-vocabulary.js"
 
 /**
  * Each dialect of the grammar, with the vocabulary its tokenizer reads. To add
@@ -10,5 +11,6 @@ import {arm64Vocabulary} from "./arm64-vocabulary.js"
  */
 export const dialectVocabularies: Array<[number, Vocabulary]> = [
   [Dialect_x86, x86Vocabulary],
-  [Dialect_arm64, arm64Vocabulary]
+  [Dialect_arm64, arm64Vocabulary],
+  [Dialect_mips, mipsVocabulary]
 ]

@@ -16,3 +16,10 @@ export {
   arm64Layout,
   snippets as arm64Snippets
 } from "./arm64.js"
+export {
+  mipsAssembly,
+  mipsAssemblyLanguage,
+  mipsCompletion,
+  mipsLayout,
+  snippets as mipsSnippets
+} from "./mips.js"

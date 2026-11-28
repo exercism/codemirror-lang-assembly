@@ -11,7 +11,10 @@ export interface DeclaredName {
   /** The range where the name is in scope. A global name covers the whole file. */
   from: number
   to: number
-  /** Whether this is a gas macro's parameter, which is written `\name`. */
+  /**
+   * Whether this is a macro's parameter: a gas one, which is written `\name`,
+   * or a MARS one, which is written `%name`.
+   */
   macroParameter?: boolean
 }
 
@@ -23,12 +26,12 @@ export interface DeclaredName {
  */
 export type LabelStyle = "nasm" | "gas"
 
-const DATA = /^(d[bwdqtoyz]|res[bwdqtoyz]|times|incbin|istruc|\.(byte|word|long|quad|ascii|asciz|string|zero|space|skip|fill|int|short|hword|octa|float|double|single|dword|xword|[248]byte))$/i
+const DATA = /^(d[bwdqtoyz]|res[bwdqtoyz]|times|incbin|istruc|\.(byte|word|long|quad|ascii|asciz|asciiz|string|zero|space|skip|fill|int|short|hword|octa|float|double|single|half|dword|xword|[248]byte))$/i
 const CONSTANT = /^(equ|\.equ|\.set|\.equiv|set)$/i
 const ALIAS = /^\.req$/i
 const DEFINE = /^%[ix]?(define|xdefine|assign|deftok|defstr|strlen|strcat|substr)$|^%i?xdefine$|^#define$|^\.(equ|set|equiv|eqv)$/i
 const MACRO_OPEN = /^(%i?macro|\.macro|macro)$/i
-const MACRO_CLOSE = /^(%endmacro|\.endm|\.endmacro|endm|endmacro)$/i
+const MACRO_CLOSE = /^(%endmacro|\.endm|\.endmacro|\.end_macro|endm|endmacro)$/i
 
 function text(doc: Text, node: SyntaxNode): string {
   return doc.sliceString(node.from, node.to)
@@ -164,12 +167,19 @@ export function declaredNames(tree: Tree, doc: Text, style: LabelStyle = "nasm")
 
 /**
  * The parameters of a gas macro: `source`, `count` and `size` in
- * `.macro COPY source, count=1, size:req`.
+ * `.macro COPY source, count=1, size:req`. MARS writes them in brackets
+ * behind the name, as `%from` and `%to` in `.macro copy(%from, %to)`.
  */
 function macroParameters(doc: Text, node: SyntaxNode, name: SyntaxNode): string[] {
   const out: string[] = []
   for (const operand of node.getChild("Operands")?.getChildren("Operand") ?? []) {
     for (let part = operand.firstChild; part; part = part.nextSibling) {
+      if (part.name == "Parens") {
+        for (const inner of part.getChild("Operands")?.getChildren("Operand") ?? []) {
+          for (const parameter of inner.getChildren("MacroParameter")) out.push(text(doc, parameter))
+        }
+        continue
+      }
       if (part.from == name.from) continue
       const before = part.prevSibling?.name
       if (before == "Equals" || before == ":") continue

@@ -315,7 +315,10 @@ export const words = new ExternalTokenizer((input, stack) => {
 
   if (start == Ch.Dollar) return dollar(input, statement, vocabulary)
   if (start == Ch.Percent) return percent(input, statement, vocabulary)
-  if (start == Ch.Hash) return hash(input, statement)
+  if (start == Ch.Hash) {
+    if (vocabulary.hashComments) return operatorOrComment(input, true, StatementComment)
+    return hash(input, statement)
+  }
 
   // A star in column one is a comment to the 68000 assemblers and to MASM, and
   // a slash in column one is one to the PDP-8's. Anywhere else the one
@@ -362,6 +365,13 @@ function dollar(input: InputStream, statement: boolean, vocabulary: Vocabulary):
     return input.acceptToken(Here)
   }
 
+  // To MIPS, `$a0` and `$31` are registers, and `$` opens nothing else.
+  if (vocabulary.dollarRegisters && isWordChar(input.peek(1))) {
+    input.advance()
+    const word = scanWord(input)
+    return input.acceptToken(vocabulary.registers.has(word.toLowerCase()) ? Register : Identifier)
+  }
+
   if (isHexDigit(input.peek(1))) {
     let offset = 1
     while (isHexDigit(input.peek(offset))) offset++
@@ -403,6 +413,7 @@ function percent(input: InputStream, statement: boolean, vocabulary: Vocabulary)
   if (isWordStart(after)) {
     input.advance()
     const word = scanWord(input)
+    if (vocabulary.percentParameters) return input.acceptToken(MacroParameter)
     return acceptOperandWord(input, word, vocabulary)
   }
 
@@ -596,7 +607,9 @@ function acceptOperandWord(input: InputStream, word: string, vocabulary: Vocabul
   }
   let register = strip(lower)
   if (vocabulary.registerSuffix) register = register.replace(vocabulary.registerSuffix, "")
-  if (vocabulary.registers.has(register)) return input.acceptToken(Register)
+  if (!vocabulary.dollarRegisters && vocabulary.registers.has(register)) {
+    return input.acceptToken(Register)
+  }
   if (vocabulary.operandDirectives.has(lower)) return input.acceptToken(OperandDirective)
   input.acceptToken(Identifier)
 }

@@ -1,0 +1,91 @@
+# A MARS program exports a function and keeps a string in .data {"dialect":"mips"}
+
+.globl hello
+
+.data
+msg: .asciiz "Hello, World!"
+
+.text
+hello:
+        la      $v0, msg
+        jr      $ra
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Identifier))),Directive(DirectiveName),Label,Directive(DirectiveName,Operands(Operand(String))),Directive(DirectiveName),Label,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(Register))))
+
+# Named and numbered registers are registers, and never hexadecimal {"dialect":"mips"}
+
+        add     $a0, $a1, $0
+        move    $31, $fp
+        mov.s   $f0, $f12
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(Register))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register))))
+
+# A word without a dollar is a name, even when it spells a register {"dialect":"mips"}
+
+        la      $t0, sp
+        j       a0
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(Identifier))))
+
+# Base and offset addressing {"dialect":"mips"}
+
+        lw      $t0, 4($sp)
+        sw      $ra, -8($sp)
+        lb      $t1, ($a0)
+        lw      $t2, array+4($t3)
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Number,Parens("(",Operands(Operand(Register)),")")))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(ArithOp,Number,Parens("(",Operands(Operand(Register)),")")))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Parens("(",Operands(Operand(Register)),")")))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Identifier,ArithOp,Number,Parens("(",Operands(Operand(Register)),")")))))
+
+# A hash always opens a comment {"dialect":"mips"}
+
+#comment with no space
+        addi    $t0, $t0, -32  #toUpper()
+        li      $t4, 0x20 #' '
+#
+        syscall # done
+
+==>
+
+Program(StatementComment,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(ArithOp,Number))),StatementComment,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Number))),StatementComment,StatementComment,Instruction(Mnemonic),LineComment)
+
+# Pseudo-instructions, characters and .eqv constants {"dialect":"mips"}
+
+.eqv PRINT_STRING 4
+        li      $v0, PRINT_STRING
+        blt     $t0, 'a', skip
+        subi    $t1, $t1, '0'
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Identifier,Number))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Char),",",Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(Char))))
+
+# A MARS macro takes percent parameters and ends at .end_macro {"dialect":"mips"}
+
+.macro incr(%x)
+        lw      $t0, %x($v0)
+.end_macro
+        incr(4)
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Identifier,Parens("(",Operands(Operand(MacroParameter)),")")))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(MacroParameter,Parens("(",Operands(Operand(Register)),")")))),Directive(DirectiveName),Instruction(Mnemonic,Operands(Operand(Parens("(",Operands(Operand(Number)),")")))))
+
+# Data runs over several lines and repeats with a colon {"dialect":"mips"}
+
+table:  .word   1, 2,
+                3, 4
+zeros:  .word   0:10
+        .align  2
+buffer: .space  64
+
+==>
+
+Program(Label,Directive(DirectiveName,Operands(Operand(Number),",",Operand(Number),",")),Data(Operands(Operand(Number),",",Operand(Number))),Label,Directive(DirectiveName,Operands(Operand(Number,":",Number))),Directive(DirectiveName,Operands(Operand(Number))),Label,Directive(DirectiveName,Operands(Operand(Number))))
