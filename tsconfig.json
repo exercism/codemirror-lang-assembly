@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "noEmitOnError": true
   },
-  "include": ["src/assembly.ts", "src/tokens.ts", "src/parser.d.ts", "src/parser.terms.d.ts"]
+  "include": ["src/*.ts"]
 }

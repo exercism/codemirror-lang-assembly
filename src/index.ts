@@ -1,0 +1,11 @@
+export {assemblyLanguage, assemblyCompletion, assembly, parser} from "./assembly.js"
+export {
+  x86_64Assembly,
+  x86_64AssemblyLanguage,
+  x86_64Completion,
+  x86_64Layout,
+  snippets as x86_64Snippets
+} from "./x86-64.js"
+export {assemblyCompletionSource} from "./complete.js"
+export {assemblyLayout} from "./layout.js"
+export {declaredNames, namesInScope} from "./locals.js"

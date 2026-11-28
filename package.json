@@ -1,12 +1,14 @@
 {
-  "name": "@codincod/codemirror-lang-assembly",
+  "name": "@exercism/codemirror-lang-assembly",
   "version": "0.3.0",
-  "description": "Assembly language support for the CodeMirror code editor",
+  "description": "Assembly language support for the CodeMirror code editor, with x86-64 NASM completion, as used on Exercism",
   "keywords": [
     "editor",
     "code",
     "assembly",
     "asm",
+    "nasm",
+    "x86-64",
     "codemirror"
   ],
   "author": "CodinCod <hello@codincod.com>",
@@ -25,8 +27,8 @@
     "src"
   ],
   "scripts": {
-    "build": "rm -rf dist && lezer-generator src/assembly.grammar -o src/parser.js && cm-buildhelper src/assembly.ts",
-    "build-debug": "lezer-generator src/assembly.grammar --names -o src/parser.js && cm-buildhelper src/assembly.ts",
+    "build": "rm -rf dist && lezer-generator src/assembly.grammar -o src/parser.js && cm-buildhelper src/index.ts",
+    "build-debug": "lezer-generator src/assembly.grammar --names -o src/parser.js && cm-buildhelper src/index.ts",
     "prepare": "npm run build",
     "test": "npm run build && node --test \"test/*.test.ts\"",
     "measure": "npm run build && node test/measure.ts",
@@ -35,6 +37,7 @@
   "dependencies": {
     "@codemirror/autocomplete": "^6.0.0",
     "@codemirror/language": "^6.0.0",
+    "@lezer/common": "^1.0.0",
     "@lezer/highlight": "^1.0.0",
     "@lezer/lr": "^1.0.0"
   },
@@ -44,9 +47,12 @@
     "@lezer/generator": "^1.7.0",
     "typescript": "^5.6.0"
   },
-  "homepage": "https://codincod.com/",
+  "homepage": "https://github.com/exercism/codemirror-lang-assembly",
   "repository": {
     "type": "git",
-    "url": "https://codeberg.org/reeven/codemirror-lang-assembly"
+    "url": "https://github.com/exercism/codemirror-lang-assembly"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

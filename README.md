@@ -1,4 +1,66 @@
-# @codincod/codemirror-lang-assembly [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-assembly.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-assembly)
+# @exercism/codemirror-lang-assembly [![NPM version](https://img.shields.io/npm/v/@exercism/codemirror-lang-assembly.svg)](https://www.npmjs.org/package/@exercism/codemirror-lang-assembly)
+
+## This fork
+
+This is Exercism's fork of
+[`@codincod/codemirror-lang-assembly`](https://codeberg.org/reeven/codemirror-lang-assembly)
+by CodinCod, released under the MIT license. Exercism uses it in the x86-64
+Assembly editor on [exercism.org](https://exercism.org). Our changes live on
+the `exercism` branch, and are published as `@exercism/codemirror-lang-assembly`.
+
+The shared grammar still reads every assembler. The fork adds dialects to it.
+A dialect gives the tokenizer one instruction set's registers and directives
+in place of the shared lists. The first dialect is `x86`, which reads NASM as
+written for x86-64:
+
+- `x` and `a` are names, because x86 has no registers with those names.
+- `.loop` is always a local label, and `loop .zero` is an instruction.
+- `mov qword [x], 1` is an instruction. The shared grammar also gets this
+  right now.
+- `%1` is a macro parameter (`MacroParameter`), and `%%done:` is a label.
+- `rep movsb` and `lock xadd` are one mnemonic each.
+- `db` after `times` or `at` is a directive.
+
+The package has two entry points:
+
+- `assembly()` is upstream's support for every assembler.
+- `x86_64Assembly()` is the support for x86-64 NASM, as used on Exercism's
+  x86-64 Assembly track. It offers:
+  - Completion of the x86-64 mnemonics where a statement starts, and of NASM's
+    directives, the preprocessor words after `%`, and the section names after
+    `section`.
+  - Completion of the registers and size keywords in an operand.
+  - Snippets for `section .text` with a global function, `section .data`,
+    `section .bss`, a function with a prologue and epilogue, a loop, a compare
+    and jump, `%macro` and `struc`.
+  - The names declared in the file: labels, `equ` constants, `%define` and
+    `%assign` names, macros, `extern` names and structure fields such as
+    `point.x`. A local label such as `.loop` is offered only after the global
+    label it belongs to, and a macro's `%%done` label only inside the macro.
+  - Folding of `%macro`, `%rep`, `%if`, `struc` and `istruc` blocks, and of a
+    function's body under its label.
+  - Indentation with labels at the margin and instructions one unit in.
+
+Nothing is offered inside comments and strings, or where a new name is being
+written after `%define` or `%macro`.
+
+### Adding another instruction set
+
+The line structure lives in `src/assembly.grammar` and `src/tokens.ts`, and
+knows no instruction set. Each instruction set has its own files:
+
+- `src/x86-64-vocabulary.ts` lists the registers, directives and size keywords
+  that the tokenizer reads, as a `Vocabulary`.
+- `src/x86-64-mnemonics.ts` lists the mnemonics offered by completion.
+- `src/x86-64.ts` builds the language, the completion and the snippets.
+
+To add another one, such as ARM64, name a dialect in `@dialects` in the
+grammar, write its vocabulary, list it in `src/dialects.ts`, and build its
+entry point from `assemblyCompletionSource` (in `src/complete.ts`) and
+`assemblyLayout` (in `src/layout.ts`). Both take the instruction set's own
+words.
+
+## Upstream README
 
 [ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-assembly/src/branch/master/CHANGELOG.md) ]
 
