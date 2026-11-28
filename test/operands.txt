@@ -47,3 +47,13 @@ Program(Directive(DirectiveName,Operands(Operand(String),",",Operand(Number))),I
 ==>
 
 Program(Instruction(Mnemonic,Operands(Operand(Identifier,Parens("(",Operands(Operand(Identifier)),")")),",",Operand(Equals,Identifier,Char))))
+
+# NASM writes a width in front of a bracket without ptr
+
+	mov qword [rbp-8],rdi
+	cmp byte [rsi],0
+msg byte "hi"
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(SizeKeyword,Brackets("[",Operands(Operand(Register,ArithOp,Number)),"]")),",",Operand(Register))),Instruction(Mnemonic,Operands(Operand(SizeKeyword,Brackets("[",Operands(Operand(Register)),"]")),",",Operand(Number))),Label,Directive(DirectiveName,Operands(Operand(String))))

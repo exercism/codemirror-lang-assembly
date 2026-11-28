@@ -26,6 +26,7 @@ export const assemblyLanguage = LRLanguage.define({
         "String RawString": t.string,
         Char: t.character,
         Here: t.atom,
+        MacroParameter: t.local(t.variableName),
         ImmediatePrefix: t.operator,
         // The Ctrl-Z a DOS assembler wrote at the end of a file, and
         // whatever somebody left behind it.

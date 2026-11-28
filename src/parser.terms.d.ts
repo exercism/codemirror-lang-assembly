@@ -17,3 +17,6 @@ export declare const Percent: number
 export declare const StatementComment: number
 export declare const AssignOp: number
 export declare const Equals: number
+export declare const OperandDirective: number
+export declare const MacroParameter: number
+export declare const Dialect_x86: number

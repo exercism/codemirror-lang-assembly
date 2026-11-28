@@ -18,8 +18,12 @@ import {
   Equals,
   BlockOpen,
   BraceOpen,
-  RawString
+  RawString,
+  OperandDirective,
+  MacroParameter
 } from "./parser.terms.js"
+import {Vocabulary, numbered, wordSet} from "./vocabulary.js"
+import {dialectVocabularies} from "./dialects.js"
 
 const enum Ch {
   EOF = -1,
@@ -37,6 +41,7 @@ const enum Ch {
   Apostrophe = 39,
   ParenL = 40,
   ParenR = 41,
+  BracketL = 91,
   BracketR = 93,
   Plus = 43,
   Minus = 45,
@@ -118,17 +123,6 @@ function isSpace(ch: number): boolean {
   return ch == Ch.Space || ch == Ch.Tab || ch == Ch.VerticalTab || ch == Ch.FormFeed
 }
 
-function wordSet(from: string): Set<string> {
-  return new Set(from.split(/\s+/).filter(Boolean))
-}
-
-function numbered(prefixes: string, from: number, to: number): string {
-  const out: string[] = []
-  for (const prefix of prefixes.split(" ")) {
-    for (let index = from; index <= to; index++) out.push(prefix + index)
-  }
-  return out.join(" ")
-}
 
 /**
  * What an assembler does with a word that stands where a statement stands, and
@@ -269,6 +263,26 @@ export const REGISTERS = wordSet(`
   xl xh yl yh zl zh
 `)
 
+/** The shared vocabulary, which reads every assembler at once. */
+const generic: Vocabulary = {
+  directives: DIRECTIVES,
+  dotDirectives: DOT_DIRECTIVES,
+  definitionDirectives: DEFINITION_DIRECTIVES,
+  qualifiesAnOperand: QUALIFIES_AN_OPERAND,
+  sizeKeywords: SIZE_KEYWORDS,
+  registers: REGISTERS,
+  operandDirectives: new Set(),
+  prefixes: new Set(),
+  nasmMacros: false
+}
+
+function vocabularyFor(stack: Stack): Vocabulary {
+  for (const [dialect, vocabulary] of dialectVocabularies) {
+    if (stack.dialectEnabled(dialect)) return vocabulary
+  }
+  return generic
+}
+
 /**
  * Every word, number and sigil, read against the slot it stands in. The parser
  * is asked which slot that is rather than told: a mnemonic can only stand where
@@ -281,6 +295,7 @@ export const words = new ExternalTokenizer((input, stack) => {
   if (start == Ch.EOF) return
 
   const statement = stack.canShift(Mnemonic)
+  const vocabulary = vocabularyFor(stack)
 
   if (isDigit(start)) {
     // `1:` and `2:` are how gas writes a label it does not want to name.
@@ -289,8 +304,8 @@ export const words = new ExternalTokenizer((input, stack) => {
     return input.acceptToken(Number)
   }
 
-  if (start == Ch.Dollar) return dollar(input, statement)
-  if (start == Ch.Percent) return percent(input, statement)
+  if (start == Ch.Dollar) return dollar(input, statement, vocabulary)
+  if (start == Ch.Percent) return percent(input, statement, vocabulary)
   if (start == Ch.Hash) return hash(input, statement)
 
   // A star in column one is a comment to the 68000 assemblers and to MASM, and
@@ -324,12 +339,14 @@ export const words = new ExternalTokenizer((input, stack) => {
 
   if (isWordStart(start)) {
     const word = scanWord(input)
-    return statement ? acceptStatementWord(input, word) : acceptOperandWord(input, word)
+    return statement
+      ? acceptStatementWord(input, word, vocabulary)
+      : acceptOperandWord(input, word, vocabulary)
   }
 })
 
 /** `$1F` is hexadecimal, `$t0` is a register and `$` alone is here. */
-function dollar(input: InputStream, statement: boolean): void {
+function dollar(input: InputStream, statement: boolean, vocabulary: Vocabulary): void {
   if (input.peek(1) == Ch.Dollar) {
     input.advance()
     input.advance()
@@ -352,7 +369,9 @@ function dollar(input: InputStream, statement: boolean): void {
   if (isWordStart(input.peek(1)) || isHexDigit(input.peek(1))) {
     input.advance()
     const word = scanWord(input)
-    return statement ? acceptStatementWord(input, word) : acceptOperandWord(input, word)
+    return statement
+      ? acceptStatementWord(input, word, vocabulary)
+      : acceptOperandWord(input, word, vocabulary)
   }
 
   input.advance()
@@ -360,8 +379,10 @@ function dollar(input: InputStream, statement: boolean): void {
 }
 
 /** `%macro` opens a statement, `%eax` is a register and `%1010` is binary. */
-function percent(input: InputStream, statement: boolean): void {
+function percent(input: InputStream, statement: boolean, vocabulary: Vocabulary): void {
   const after = input.peek(1)
+
+  if (vocabulary.nasmMacros && nasmMacroWord(input, statement)) return
 
   if (statement && (isWordStart(after) || after == Ch.Percent)) {
     input.advance()
@@ -373,7 +394,7 @@ function percent(input: InputStream, statement: boolean): void {
   if (isWordStart(after)) {
     input.advance()
     const word = scanWord(input)
-    return acceptOperandWord(input, word)
+    return acceptOperandWord(input, word, vocabulary)
   }
 
   // `%1010` is binary to a Motorola assembler and `7%3` is a remainder to
@@ -387,6 +408,42 @@ function percent(input: InputStream, statement: boolean): void {
 
   input.advance()
   input.acceptToken(Percent)
+}
+
+/**
+ * NASM gives `%` three more jobs inside a macro. `%1` is a parameter, `%%end`
+ * is a label local to one expansion of the macro, and `%$x` is local to a
+ * context. A label of either kind may open a statement: `%%end:`.
+ */
+function nasmMacroWord(input: InputStream, statement: boolean): boolean {
+  const after = input.peek(1)
+
+  if (isDigit(after) || ((after == Ch.Plus || after == Ch.Minus) && isDigit(input.peek(2)))) {
+    if (followsAValue(input)) return false
+    input.advance()
+    if (!isDigit(input.next)) input.advance()
+    while (isDigit(input.next)) input.advance()
+    input.acceptToken(MacroParameter)
+    return true
+  }
+
+  let offset = 1
+  if (after == Ch.Percent) offset = 2
+  else if (after == Ch.Dollar) {
+    offset = 2
+    while (input.peek(offset) == Ch.Dollar) offset++
+  } else return false
+  if (!isWordStart(input.peek(offset))) return false
+
+  for (let i = 0; i < offset; i++) input.advance()
+  scanWord(input)
+  if (statement) {
+    if (input.next == Ch.Colon) input.advance()
+    input.acceptToken(Label)
+  } else {
+    input.acceptToken(Identifier)
+  }
+  return true
 }
 
 function followsAValue(input: InputStream): boolean {
@@ -455,7 +512,7 @@ function acceptLabel(input: InputStream): void {
   input.acceptToken(Label)
 }
 
-function acceptStatementWord(input: InputStream, word: string): void {
+function acceptStatementWord(input: InputStream, word: string, vocabulary: Vocabulary): void {
   // A colon behind it settles the question and no assembler disagrees.
   if (input.next == Ch.Colon) {
     input.advance()
@@ -466,15 +523,25 @@ function acceptStatementWord(input: InputStream, word: string): void {
   const lower = word.toLowerCase()
 
   if (lower.charCodeAt(0) == Ch.Dot) {
-    const directive = DOT_DIRECTIVES.has(lower) || lower.startsWith(".cfi_")
+    const dots = vocabulary.dotDirectives
+    const directive = dots != null && (dots.has(lower) || lower.startsWith(".cfi_"))
     return input.acceptToken(directive ? DirectiveName : Label)
   }
 
-  if (DIRECTIVES.has(lower)) return input.acceptToken(DirectiveName)
+  if (vocabulary.directives.has(lower)) return input.acceptToken(DirectiveName)
 
   // Nothing behind it but a directive that needs a name in front: the word is
   // that name.
-  if (definitionFollows(input)) return input.acceptToken(Label)
+  if (definitionFollows(input, vocabulary)) return input.acceptToken(Label)
+
+  // `rep movsb` is one instruction, so the prefix takes the mnemonic behind it.
+  if (vocabulary.prefixes.has(lower)) {
+    const offset = skipSpace(input, 0)
+    const next = peekWord(input, offset)
+    if (offset > 0 && next && !vocabulary.registers.has(next.toLowerCase())) {
+      for (let i = 0; i < offset + next.length; i++) input.advance()
+    }
+  }
 
   input.acceptToken(Mnemonic)
 }
@@ -488,7 +555,7 @@ function acceptStatementWord(input: InputStream, word: string): void {
  */
 const ATTRIBUTE_LETTERS = wordSet("l t s i k n d o")
 
-function acceptOperandWord(input: InputStream, word: string): void {
+function acceptOperandWord(input: InputStream, word: string, vocabulary: Vocabulary): void {
   const lower = word.toLowerCase()
 
   if (
@@ -501,8 +568,9 @@ function acceptOperandWord(input: InputStream, word: string): void {
     return input.acceptToken(Identifier)
   }
 
-  if (SIZE_KEYWORDS.has(lower)) return input.acceptToken(SizeKeyword)
-  if (REGISTERS.has(strip(lower))) return input.acceptToken(Register)
+  if (vocabulary.sizeKeywords.has(lower)) return input.acceptToken(SizeKeyword)
+  if (vocabulary.registers.has(strip(lower))) return input.acceptToken(Register)
+  if (vocabulary.operandDirectives.has(lower)) return input.acceptToken(OperandDirective)
   input.acceptToken(Identifier)
 }
 
@@ -512,17 +580,20 @@ function strip(word: string): string {
   return first == Ch.Percent || first == Ch.Dollar ? word.slice(1) : word
 }
 
-function definitionFollows(input: InputStream): boolean {
+function definitionFollows(input: InputStream, vocabulary: Vocabulary): boolean {
   let offset = skipSpace(input, 0)
 
   // `message_len = $ - message` declares as surely as `equ` does.
   if (input.peek(offset) == Ch.Equals) return input.peek(offset + 1) != Ch.Equals
 
   const word = peekWord(input, offset)
-  if (!DEFINITION_DIRECTIVES.has(word.toLowerCase())) return false
-  if (!QUALIFIES_AN_OPERAND.has(word.toLowerCase())) return true
+  if (!vocabulary.definitionDirectives.has(word.toLowerCase())) return false
+  if (!vocabulary.qualifiesAnOperand.has(word.toLowerCase())) return true
 
+  // `mov byte ptr [x], 1` in MASM and `mov byte [x], 1` in NASM both qualify
+  // an operand, so the word in front is a mnemonic.
   offset = skipSpace(input, offset + word.length)
+  if (input.peek(offset) == Ch.BracketL) return false
   return peekWord(input, offset).toLowerCase() != "ptr"
 }
 

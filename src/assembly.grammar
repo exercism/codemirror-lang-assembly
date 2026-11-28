@@ -58,6 +58,10 @@
 // end in a newline and a line that ends at the end of the file is not an error.
 @top Program { (line newline)* line }
 
+// A dialect hands the tokenizer one instruction set's vocabulary in place of
+// the shared one. `x86` reads NASM, as written for x86-64.
+@dialects { x86 }
+
 line { Label* statement? Block? }
 
 // A brace that ends its line holds lines and not operands. bass writes
@@ -102,6 +106,8 @@ operandPart {
   SizeKeyword |
   Here |
   ImmediatePrefix |
+  OperandDirective |
+  MacroParameter |
   ArithOp |
   Star |
   Slash |
@@ -208,7 +214,9 @@ Braces { BraceOpen Operands? "}" }
   Percent,
   StatementComment,
   AssignOp,
-  Equals
+  Equals,
+  OperandDirective[@name=DirectiveName],
+  MacroParameter
 }
 
 @detectDelim

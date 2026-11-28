@@ -1,0 +1,90 @@
+# A NASM program opens a section and exports a function {"dialect":"x86"}
+
+section .text
+global two_fer
+two_fer:
+    mov rax, rdi
+    lea rsi, [one_for]
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Identifier))),Directive(DirectiveName,Operands(Operand(Identifier))),Label,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Brackets("[",Operands(Operand(Identifier)),"]")))))
+
+# Data and constants name the word in front, with or without a colon {"dialect":"x86"}
+
+one_for: db "One for "
+one_for_len: equ $ - one_for
+BAD_BASE equ -1
+buffer resb 64
+
+==>
+
+Program(Label,Directive(DirectiveName,Operands(Operand(String))),Label,Directive(DirectiveName,Operands(Operand(Here,ArithOp,Identifier))),Label,Directive(DirectiveName,Operands(Operand(ArithOp,Number))),Label,Directive(DirectiveName,Operands(Operand(Number))))
+
+# A size keyword in front of a bracket qualifies the operand {"dialect":"x86"}
+
+    mov qword [rbp - 8], rdi
+    cmp byte [rsi], 0
+    inc dword [rdi + rcx*4]
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(SizeKeyword,Brackets("[",Operands(Operand(Register,ArithOp,Number)),"]")),",",Operand(Register))),Instruction(Mnemonic,Operands(Operand(SizeKeyword,Brackets("[",Operands(Operand(Register)),"]")),",",Operand(Number))),Instruction(Mnemonic,Operands(Operand(SizeKeyword,Brackets("[",Operands(Operand(Register,ArithOp,Register,Star,Number)),"]")))))
+
+# A dot word is a local label, never a directive {"dialect":"x86"}
+
+.loop:
+    loop .zero
+    jmp .fill
+
+==>
+
+Program(Label,Instruction(Mnemonic,Operands(Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(Identifier))))
+
+# A NASM macro has parameters and labels of its own {"dialect":"x86"}
+
+%macro clamp 2
+    cmp %1, %2
+    jle %%done
+    mov %1, %2
+%%done:
+%endmacro
+
+==>
+
+Program(Preprocessor(MacroName,Operands(Operand(Identifier,Number))),Instruction(Mnemonic,Operands(Operand(MacroParameter),",",Operand(MacroParameter))),Instruction(Mnemonic,Operands(Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(MacroParameter),",",Operand(MacroParameter))),Label,Preprocessor(MacroName))
+
+# A prefix joins the instruction behind it {"dialect":"x86"}
+
+    rep movsb
+    lock xadd [rdi], eax
+
+==>
+
+Program(Instruction(Mnemonic),Instruction(Mnemonic,Operands(Operand(Brackets("[",Operands(Operand(Register)),"]")),",",Operand(Register))))
+
+# Structures, istruc and times {"dialect":"x86"}
+
+struc point
+    .x: resd 1
+    .y: resd 1
+endstruc
+origin: istruc point
+    at point.x, dd 0
+iend
+pass_threshold: times 4 dd 50.0
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Identifier))),Label,Directive(DirectiveName,Operands(Operand(Number))),Label,Directive(DirectiveName,Operands(Operand(Number))),Directive(DirectiveName),Label,Directive(DirectiveName,Operands(Operand(Identifier))),Directive(DirectiveName,Operands(Operand(Identifier),",",Operand(DirectiveName,Number))),Directive(DirectiveName),Label,Directive(DirectiveName,Operands(Operand(Number,DirectiveName,Number))))
+
+# The note section at the end of every Exercism solution {"dialect":"x86"}
+
+default rel
+%ifidn __OUTPUT_FORMAT__,elf64
+section .note.GNU-stack noalloc noexec nowrite progbits
+%endif
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(SizeKeyword))),Preprocessor(MacroName,Operands(Operand(Identifier),",",Operand(Identifier))),Directive(DirectiveName,Operands(Operand(Identifier,ArithOp,Identifier,Identifier,Identifier,Identifier,Identifier))),Preprocessor(MacroName))
