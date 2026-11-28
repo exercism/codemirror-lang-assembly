@@ -1,7 +1,7 @@
 {
   "name": "@exercism/codemirror-lang-assembly",
   "version": "0.3.0",
-  "description": "Assembly language support for the CodeMirror code editor, with x86-64 NASM completion, as used on Exercism",
+  "description": "Assembly language support for the CodeMirror code editor, with x86-64 NASM and ARM64 GNU assembler completion, as used on Exercism",
   "keywords": [
     "editor",
     "code",
@@ -9,6 +9,8 @@
     "asm",
     "nasm",
     "x86-64",
+    "arm64",
+    "aarch64",
     "codemirror"
   ],
   "author": "CodinCod <hello@codincod.com>",

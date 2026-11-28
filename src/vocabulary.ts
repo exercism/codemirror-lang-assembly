@@ -29,6 +29,23 @@ export interface Vocabulary {
   prefixes: Set<string>
   /** Whether `%1` and `%%label` are NASM macro parameters and macro labels. */
   nasmMacros: boolean
+  /**
+   * A suffix that a register can carry, which is removed before the register
+   * is looked up. ARM64 writes `v0.16b` for vector register `v0` read as
+   * sixteen bytes.
+   */
+  registerSuffix?: RegExp
+  /**
+   * Words that qualify an operand when they end the line, such as ARM64's
+   * condition codes in `csel x0, x1, x2, eq`. Anywhere else they are names,
+   * so `hi` can still be a register alias in `ldr x0, [hi]`.
+   */
+  lineEndKeywords?: Set<string>
+  /**
+   * Whether `1b` and `1f` in an operand refer to the numeric label `1:`
+   * behind or ahead, as they do to the GNU assembler.
+   */
+  numericLabelReferences?: boolean
 }
 
 export function wordSet(from: string): Set<string> {

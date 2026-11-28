@@ -9,3 +9,10 @@ export {
 export {assemblyCompletionSource} from "./complete.js"
 export {assemblyLayout} from "./layout.js"
 export {declaredNames, namesInScope} from "./locals.js"
+export {
+  arm64Assembly,
+  arm64AssemblyLanguage,
+  arm64Completion,
+  arm64Layout,
+  snippets as arm64Snippets
+} from "./arm64.js"

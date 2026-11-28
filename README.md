@@ -5,7 +5,7 @@
 This is Exercism's fork of
 [`@codincod/codemirror-lang-assembly`](https://codeberg.org/reeven/codemirror-lang-assembly)
 by CodinCod, released under the MIT license. Exercism uses it in the x86-64
-Assembly editor on [exercism.org](https://exercism.org). Our changes live on
+Assembly and ARM64 Assembly editors on [exercism.org](https://exercism.org). Our changes live on
 the `exercism` branch, and are published as `@exercism/codemirror-lang-assembly`.
 
 The shared grammar still reads every assembler. The fork adds dialects to it.
@@ -21,7 +21,25 @@ written for x86-64:
 - `rep movsb` and `lock xadd` are one mnemonic each.
 - `db` after `times` or `at` is a directive.
 
-The package has two entry points:
+The second dialect is `arm64`, which reads the GNU assembler as written for
+AArch64:
+
+- The registers are `x0` to `x30`, `w0` to `w30`, `sp`, `xzr`, `lr`, the
+  floating point and vector registers, and the SVE registers. A vector
+  register keeps its arrangement, so `v0.16b` is one register. `a` and `x` are
+  names.
+- Every directive starts with a dot, and `.loop` without a colon is a label.
+- `count .req x19` names `count`.
+- `lsl`, `uxtw` and the relocations in `:lo12:msg` are operand keywords.
+- A condition code such as `eq` is a keyword when it ends the line, as in
+  `csel x0, x1, x2, eq`. Anywhere else it is a name, so `hi` can still be an
+  alias in `ldr x0, [hi]`.
+- `1b` and `1f` refer to the numeric label `1:`.
+
+In the shared grammar and every dialect, `#:lo12:msg`, `#~32` and a gas
+macro's `#\offset` are immediates, and `.copy_\name:` is one label.
+
+The package has three entry points:
 
 - `assembly()` is upstream's support for every assembler.
 - `x86_64Assembly()` is the support for x86-64 NASM, as used on Exercism's
@@ -41,24 +59,56 @@ The package has two entry points:
     function's body under its label.
   - Indentation with labels at the margin and instructions one unit in.
 
+- `arm64Assembly()` is the support for AArch64 in GNU assembler syntax, as
+  used on Exercism's ARM64 Assembly track. It offers:
+  - Completion of the AArch64 mnemonics where a statement starts, including
+    `b.eq` and the other conditional branches, and of the GNU assembler's
+    directives and the section names after `.section`.
+  - Completion of the registers, shifts, extensions and condition codes in an
+    operand, and of the relocations between colons, as in `:lo12:`.
+  - Snippets for `.text` with a global function, `.data`, `.bss`, a function
+    with an `stp` and `ldp` prologue and epilogue, a loop, a compare and
+    branch, `cbz`, loading an address with `adrp`, and `.macro`.
+  - The names declared in the file: labels, `.equ` and `.set` constants,
+    `.req` aliases and macros. A numeric label `1:` is offered as `1b` below
+    it and as `1f` above it. After `#`, only the constants are offered, and
+    after a backslash inside a macro, its parameters.
+  - Folding of `.macro`, `.rept`, `.irp` and `.if` blocks, and of a function's
+    body under its label.
+  - Indentation with labels at the margin and instructions one unit in, and
+    `//` for toggling comments.
+
 Nothing is offered inside comments and strings, or where a new name is being
-written after `%define` or `%macro`.
+written after `%define`, `%macro`, `.equ` or `.macro`.
+
+The grammar reads `;` as a comment in every dialect. The GNU assembler for
+AArch64 reads it as a statement separator, but none of the track's solutions
+use it that way.
 
 ### Adding another instruction set
 
 The line structure lives in `src/assembly.grammar` and `src/tokens.ts`, and
-knows no instruction set. Each instruction set has its own files:
+knows no instruction set. Each instruction set has its own files, such as these
+for x86-64 (ARM64 has the same three, named `arm64-*`):
 
 - `src/x86-64-vocabulary.ts` lists the registers, directives and size keywords
   that the tokenizer reads, as a `Vocabulary`.
 - `src/x86-64-mnemonics.ts` lists the mnemonics offered by completion.
 - `src/x86-64.ts` builds the language, the completion and the snippets.
 
-To add another one, such as ARM64, name a dialect in `@dialects` in the
-grammar, write its vocabulary, list it in `src/dialects.ts`, and build its
-entry point from `assemblyCompletionSource` (in `src/complete.ts`) and
-`assemblyLayout` (in `src/layout.ts`). Both take the instruction set's own
-words.
+To add another one, such as MIPS:
+
+1. Name a dialect in `@dialects` in the grammar, and declare its
+   `Dialect_<name>` term in `src/parser.terms.d.ts`.
+2. Write its vocabulary, and list it in `src/dialects.ts`. `src/vocabulary.ts`
+   describes each field. The optional fields cover a register suffix such as
+   ARM64's `.16b`, keywords that only count at the end of a line, and gas's
+   `1b` and `1f`.
+3. Build its entry point from `assemblyCompletionSource` (in `src/complete.ts`)
+   and `assemblyLayout` (in `src/layout.ts`). Both take the instruction set's
+   own words. For a GNU assembler dialect, pass `labels: "gas"` to both, and
+   the comment markers to the layout as `lineComments`.
+4. Export it from `src/index.ts`, and add a test file in `test/`.
 
 ## Upstream README
 

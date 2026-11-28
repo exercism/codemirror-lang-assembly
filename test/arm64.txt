@@ -1,0 +1,85 @@
+# A gas program opens a section and exports a function {"dialect":"arm64"}
+
+.section .rodata
+msg: .string "Hello, World!"
+
+.text
+.global hello
+hello:
+        adrp    x0, msg
+        add     x0, x0, :lo12:msg
+        ret
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Identifier))),Label,Directive(DirectiveName,Operands(Operand(String))),Directive(DirectiveName),Directive(DirectiveName,Operands(Operand(Identifier))),Label,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(":",SizeKeyword,":",Identifier))),Instruction(Mnemonic))
+
+# Addressing modes, writeback and shifts {"dialect":"arm64"}
+
+        stp     x29, x30, [sp, #-16]!
+        ldr     x1, [x0, #8]
+        ldp     x29, x30, [sp], #16
+        ldr     w2, [x1, x3, lsl #2]
+        add     x0, x0, #:lo12:msg
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(Brackets("[",Operands(Operand(Register),",",Operand(ImmediatePrefix,ArithOp,Number)),"]"),Bang))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Brackets("[",Operands(Operand(Register),",",Operand(ImmediatePrefix,Number)),"]")))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(Brackets("[",Operands(Operand(Register)),"]")),",",Operand(ImmediatePrefix,Number))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Brackets("[",Operands(Operand(Register),",",Operand(Register),",",Operand(SizeKeyword,ImmediatePrefix,Number)),"]")))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(ImmediatePrefix,":",SizeKeyword,":",Identifier))))
+
+# Numeric labels, condition suffixes and condition codes {"dialect":"arm64"}
+
+        cmp     x0, #0
+        b.eq    1f
+        csel    x0, x1, x2, hi
+1:
+        cbnz    x0, 1b
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Register),",",Operand(ImmediatePrefix,Number))),Instruction(Mnemonic,Operands(Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(Register),",",Operand(SizeKeyword))),Label,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Identifier))))
+
+# A condition code is a name unless it ends the line {"dialect":"arm64"}
+
+        ldr     x0, [hi]
+        cinc    w6, w6, eq      /* count it */
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Brackets("[",Operands(Operand(Identifier)),"]")))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Register),",",Operand(SizeKeyword))),BlockComment)
+
+# Aliases and constants, and no single-letter registers {"dialect":"arm64"}
+
+count   .req    x19
+        ldr     x0, [count]
+.equ    SIZE, 8
+        mov     x0, #SIZE
+        mov     a, x
+        ldr     word, [sp]
+
+==>
+
+Program(Label,Directive(DirectiveName,Operands(Operand(Register))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Brackets("[",Operands(Operand(Identifier)),"]")))),Directive(DirectiveName,Operands(Operand(Identifier),",",Operand(Number))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(ImmediatePrefix,Identifier))),Instruction(Mnemonic,Operands(Operand(Identifier),",",Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(Identifier),",",Operand(Brackets("[",Operands(Operand(Register)),"]")))))
+
+# Vector registers keep their arrangement {"dialect":"arm64"}
+
+        ld1     {v0.16b}, [x0]
+        movi    v1.4s, #0
+        ins     v1.s[1], w2
+
+==>
+
+Program(Instruction(Mnemonic,Operands(Operand(Braces("{",Operands(Operand(Register)),"}")),",",Operand(Brackets("[",Operands(Operand(Register)),"]")))),Instruction(Mnemonic,Operands(Operand(Register),",",Operand(ImmediatePrefix,Number))),Instruction(Mnemonic,Operands(Operand(Register,Brackets("[",Operands(Operand(Number)),"]")),",",Operand(Register))))
+
+# A macro pastes its arguments into names and immediates {"dialect":"arm64"}
+
+.macro LOAD reg, label
+        adrp    \reg, \label
+.copy_\label:
+        ldr     x1, [\reg, #\label]
+.endm
+# a comment
+        mov     x0, #~32 // done
+
+==>
+
+Program(Directive(DirectiveName,Operands(Operand(Identifier,Identifier),",",Operand(Identifier))),Instruction(Mnemonic,Operands(Operand(Identifier),",",Operand(Identifier))),Label,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(Brackets("[",Operands(Operand(Identifier),",",Operand(ImmediatePrefix,Identifier)),"]")))),Directive(DirectiveName),LineComment,Instruction(Mnemonic,Operands(Operand(Register),",",Operand(ImmediatePrefix,ArithOp,Number))),LineComment)

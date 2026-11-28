@@ -59,8 +59,9 @@
 @top Program { (line newline)* line }
 
 // A dialect hands the tokenizer one instruction set's vocabulary in place of
-// the shared one. `x86` reads NASM, as written for x86-64.
-@dialects { x86 }
+// the shared one. `x86` reads NASM, as written for x86-64, and `arm64` reads
+// the GNU assembler, as written for AArch64.
+@dialects { x86, arm64 }
 
 line { Label* statement? Block? }
 
@@ -151,7 +152,8 @@ Braces { BraceOpen Operands? "}" }
 
   // A semicolon and a double slash always open a comment. A hash and an at-sign
   // open one only when nothing is attached behind them: `#42` is an immediate,
-  // `#define` is a preprocessor word and `printf@PLT` is a symbol, but `# note`
+  // `#define` is a preprocessor word, `#:lo12:msg`, `#~32` and a gas macro's
+  // `#\offset` are immediates too, and `printf@PLT` is a symbol, but `# note`
   // and `@ note` are what an assembler programmer writes at the end of a line.
   //
   // `dnl` is the fourth, and it belongs to m4 rather than to any assembler.
@@ -160,7 +162,7 @@ Braces { BraceOpen Operands? "}" }
   // a bignum.
   LineComment {
     (";" | "//") ![\n]* |
-    "#" ![\n\r0-9A-Za-z_$%'\"(+\-] ![\n]* |
+    "#" ![\n\r0-9A-Za-z_$%'\"(+\-~:\\] ![\n]* |
     "@" ![\n\r0-9A-Za-z_.?@$] ![\n]* |
     "dnl" (![\n\r0-9A-Za-z_] ![\n]*)?
   }

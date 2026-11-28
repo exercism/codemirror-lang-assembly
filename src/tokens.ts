@@ -61,6 +61,7 @@ const enum Ch {
   UpperZ = 90,
   Underscore = 95,
   LowerA = 97,
+  LowerB = 98,
   LowerF = 102,
   LowerZ = 122,
   Star = 42,
@@ -117,6 +118,10 @@ function isWordChar(ch: number): boolean {
     ch == Ch.Dollar ||
     ch == Ch.At
   )
+}
+
+function pastesAName(ch: number): boolean {
+  return isLetter(ch) || ch == Ch.Underscore || ch == Ch.At
 }
 
 function isSpace(ch: number): boolean {
@@ -300,6 +305,10 @@ export const words = new ExternalTokenizer((input, stack) => {
   if (isDigit(start)) {
     // `1:` and `2:` are how gas writes a label it does not want to name.
     if (statement && digitsThenColon(input)) return acceptLabel(input)
+    // `1b` and `1f` jump back and forward to the nearest `1:`.
+    if (!statement && vocabulary.numericLabelReferences && numericLabelReference(input)) {
+      return input.acceptToken(Identifier)
+    }
     scanNumber(input)
     return input.acceptToken(Number)
   }
@@ -476,7 +485,9 @@ function hash(input: InputStream, statement: boolean): void {
 function scanWord(input: InputStream): string {
   let word = String.fromCharCode(input.next)
   input.advance()
-  while (isWordChar(input.next)) {
+  // A gas macro pastes its arguments into a name: `.copy_\str:` and
+  // `.loop\@:` are one label each.
+  while (isWordChar(input.next) || (input.next == Ch.Backslash && pastesAName(input.peek(1)))) {
     word += String.fromCharCode(input.next)
     input.advance()
   }
@@ -498,6 +509,17 @@ function scanNumber(input: InputStream): void {
     else if (ch == Ch.Dot && isDigit(input.peek(1))) input.advance()
     else break
   }
+}
+
+function numericLabelReference(input: InputStream): boolean {
+  let offset = 0
+  while (isDigit(input.peek(offset))) offset++
+  const suffix = input.peek(offset)
+  if ((suffix != Ch.LowerB && suffix != Ch.LowerF) || isWordChar(input.peek(offset + 1))) {
+    return false
+  }
+  for (let i = 0; i <= offset; i++) input.advance()
+  return true
 }
 
 function digitsThenColon(input: InputStream): boolean {
@@ -569,7 +591,12 @@ function acceptOperandWord(input: InputStream, word: string, vocabulary: Vocabul
   }
 
   if (vocabulary.sizeKeywords.has(lower)) return input.acceptToken(SizeKeyword)
-  if (vocabulary.registers.has(strip(lower))) return input.acceptToken(Register)
+  if (vocabulary.lineEndKeywords?.has(lower) && endsTheStatement(input)) {
+    return input.acceptToken(SizeKeyword)
+  }
+  let register = strip(lower)
+  if (vocabulary.registerSuffix) register = register.replace(vocabulary.registerSuffix, "")
+  if (vocabulary.registers.has(register)) return input.acceptToken(Register)
   if (vocabulary.operandDirectives.has(lower)) return input.acceptToken(OperandDirective)
   input.acceptToken(Identifier)
 }
@@ -595,6 +622,13 @@ function definitionFollows(input: InputStream, vocabulary: Vocabulary): boolean 
   offset = skipSpace(input, offset + word.length)
   if (input.peek(offset) == Ch.BracketL) return false
   return peekWord(input, offset).toLowerCase() != "ptr"
+}
+
+/** Whether only space and a comment stand between the cursor and the line's end. */
+function endsTheStatement(input: InputStream): boolean {
+  const offset = skipSpace(input, 0)
+  const opensABlockComment = input.peek(offset) == Ch.Slash && input.peek(offset + 1) == Ch.Star
+  return endsTheLine(input.peek(offset)) || opensAComment(input, offset) || opensABlockComment
 }
 
 function skipSpace(input: InputStream, offset: number): number {

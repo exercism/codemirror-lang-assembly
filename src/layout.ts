@@ -1,7 +1,7 @@
 import {EditorState, Extension} from "@codemirror/state"
 import {SyntaxNode} from "@lezer/common"
 import {foldService, getIndentUnit, indentService, syntaxTree} from "@codemirror/language"
-import {isLocalLabel, statementWord} from "./locals.js"
+import {LabelStyle, isLocalLabel, statementWord} from "./locals.js"
 
 /**
  * A block of lines that an assembler opens and closes with a word, such as
@@ -18,6 +18,10 @@ export interface LayoutOptions {
   blocks: readonly BlockWords[]
   /** Directives that start something new, such as `section` and `global`. */
   sectionBreaks: RegExp
+  /** How the assembler scopes labels. The default is `"nasm"`. */
+  labels?: LabelStyle
+  /** The strings that open a comment at the end of a line. The default is `;`. */
+  lineComments?: readonly string[]
 }
 
 const STATEMENTS = new Set(["Instruction", "Directive", "Preprocessor", "Assignment", "Data", "Label", "Block"])
@@ -63,13 +67,13 @@ function foldStatements(options: LayoutOptions) {
 
     if (first.name != "Label") return null
     const name = doc.sliceString(first.from, first.to).replace(/:+$/, "")
-    if (isLocalLabel(name)) return null
+    if (isLocalLabel(name, options.labels)) return null
     let last: SyntaxNode | null = null
     for (let node = first.nextSibling; node; node = node.nextSibling) {
       if (!STATEMENTS.has(node.name)) continue
       if (node.name == "Label") {
         const other = doc.sliceString(node.from, node.to).replace(/:+$/, "")
-        if (!isLocalLabel(other)) break
+        if (!isLocalLabel(other, options.labels)) break
       } else if (options.sectionBreaks.test(statementWord(doc, node))) {
         break
       }
@@ -86,7 +90,7 @@ const LABEL_LINE = /^\s*(%%|\.\.@|\.)?[\w$?@.]+::?\s*$/
 const LABEL_START = /^\s*(%%|\.\.@|\.)?[\w$?@.]+::?/
 
 /** A line without its comment, for reading its first word. */
-function code(line: string): string {
+function code(line: string, comments: readonly string[]): string {
   let quote = ""
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]
@@ -94,7 +98,7 @@ function code(line: string): string {
       if (ch == quote) quote = ""
     } else if (ch == '"' || ch == "'" || ch == "`") {
       quote = ch
-    } else if (ch == ";") {
+    } else if (comments.some((comment) => line.startsWith(comment, i))) {
       return line.slice(0, i).trimEnd()
     }
   }
@@ -127,7 +131,8 @@ function indentStatements(options: LayoutOptions) {
     const {state} = context
     const unit = getIndentUnit(state)
     const line = state.doc.lineAt(pos)
-    const current = code(line.text.slice(pos - line.from))
+    const comments = options.lineComments ?? [";"]
+    const current = code(line.text.slice(pos - line.from), comments)
     const currentWord = firstWord(current)
 
     // The block that the line is in: its opening line's indent, or -1 at the top.
@@ -135,7 +140,7 @@ function indentStatements(options: LayoutOptions) {
     let blockIndent = -1
     let previous: string | null = null
     for (let number = line.number - 1; number >= 1; number--) {
-      const text = code(state.doc.line(number).text)
+      const text = code(state.doc.line(number).text, comments)
       if (!text.trim()) continue
       if (previous == null) previous = text
       const word = firstWord(text)

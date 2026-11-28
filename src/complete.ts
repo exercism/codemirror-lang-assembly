@@ -1,6 +1,6 @@
 import {syntaxTree} from "@codemirror/language"
 import {Completion, CompletionContext, CompletionResult, CompletionSource} from "@codemirror/autocomplete"
-import {namesInScope} from "./locals.js"
+import {LabelStyle, namesInScope} from "./locals.js"
 
 /** The words one instruction set offers, for `assemblyCompletionSource`. */
 export interface CompletionVocabulary {
@@ -19,8 +19,12 @@ export interface CompletionVocabulary {
   sections?: Iterable<string>
   /** Instruction prefixes such as `rep`, after which another mnemonic follows. */
   prefixes?: Iterable<string>
+  /** Relocation operators, offered between colons: `:lo12:`. */
+  relocations?: Iterable<string>
   /** Snippets, offered where a statement starts. */
   snippets?: readonly Completion[]
+  /** How the assembler scopes labels. The default is `"nasm"`. */
+  labels?: LabelStyle
 }
 
 const DONT_COMPLETE_IN = new Set([
@@ -69,6 +73,8 @@ export function assemblyCompletionSource(vocabulary: CompletionVocabulary): Comp
     ...options(vocabulary.operandDirectives ?? [], "keyword")
   ]
   const sections = options(vocabulary.sections ?? [], "namespace")
+  const relocations = options(vocabulary.relocations ?? [], "type")
+  const style = vocabulary.labels ?? "nasm"
   const prefixes = [...(vocabulary.prefixes ?? [])]
   const afterPrefix = prefixes.length
     ? new RegExp(`^\\s*((%%|\\.)?[\\w$?@.]+:\\s*)*(${prefixes.join("|")})\\s+$`, "i")
@@ -95,10 +101,16 @@ export function assemblyCompletionSource(vocabulary: CompletionVocabulary): Comp
       validFor: /^[%$.\w?@]*$/
     })
 
-    if (/(^|\s)(section|segment)\s+$/i.test(before)) return result(sections)
+    if (/(^|\s)\.?(section|segment)\s+$/i.test(before)) return result(sections)
     if (afterPrefix?.test(before)) return result(mnemonics)
+    if (relocations.length && /(^|[\s,#]):$/.test(before)) return result(relocations)
 
-    const names = namesInScope(tree, state.doc, pos)
+    const names = namesInScope(tree, state.doc, pos, style)
+
+    // A gas macro writes its parameters as `\name`.
+    if (before.endsWith("\\")) {
+      return result(names.filter((name) => name.macroParameter).map((name) => ({label: name.name, type: name.type})))
+    }
 
     if (STATEMENT_START.test(before)) {
       if (word.text.startsWith("%") && !word.text.startsWith("%%")) return result(preprocessor)
@@ -109,8 +121,10 @@ export function assemblyCompletionSource(vocabulary: CompletionVocabulary): Comp
     }
 
     const declared = names
-      .filter((name) => name.type != "macro")
+      .filter((name) => name.type != "macro" && !name.macroParameter)
       .map((name) => ({label: name.name, type: name.type}))
+    // An immediate such as `#SIZE` can only be a number or a constant.
+    if (before.endsWith("#")) return result(declared.filter((name) => name.type == "constant"))
     return result([...operand, ...declared])
   }
 }
