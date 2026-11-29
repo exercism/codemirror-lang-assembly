@@ -1,6 +1,6 @@
 {
   "name": "@exercism/codemirror-lang-assembly",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "Assembly language support for the CodeMirror code editor, with x86-64 NASM, ARM64 GNU assembler and MIPS MARS completion, as used on Exercism",
   "keywords": [
     "editor",
@@ -28,15 +28,14 @@
   "sideEffects": false,
   "files": [
     "dist",
-    "src"
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "rm -rf dist && lezer-generator src/assembly.grammar -o src/parser.js && cm-buildhelper src/index.ts",
     "build-debug": "lezer-generator src/assembly.grammar --names -o src/parser.js && cm-buildhelper src/index.ts",
     "prepare": "npm run build",
     "test": "npm run build && node --test \"test/*.test.ts\"",
-    "measure": "npm run build && node test/measure.ts",
-    "fuzz": "npm run build && node ../lezer-survey/src/cli.ts fuzz"
+    "measure": "npm run build && node test/measure.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.0.0",
@@ -55,6 +54,9 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/exercism/codemirror-lang-assembly"
+  },
+  "bugs": {
+    "url": "https://github.com/exercism/codemirror-lang-assembly/issues"
   },
   "publishConfig": {
     "access": "public"
