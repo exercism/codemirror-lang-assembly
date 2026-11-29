@@ -1,6 +1,6 @@
 {
   "name": "@exercism/codemirror-lang-assembly",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Assembly language support for the CodeMirror code editor, with x86-64 NASM, ARM64 GNU assembler and MIPS MARS completion, as used on Exercism",
   "keywords": [
     "editor",
@@ -53,7 +53,7 @@
   "homepage": "https://github.com/exercism/codemirror-lang-assembly",
   "repository": {
     "type": "git",
-    "url": "https://github.com/exercism/codemirror-lang-assembly"
+    "url": "git+https://github.com/exercism/codemirror-lang-assembly.git"
   },
   "bugs": {
     "url": "https://github.com/exercism/codemirror-lang-assembly/issues"
