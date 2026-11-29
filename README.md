@@ -1,57 +1,76 @@
 # @exercism/codemirror-lang-assembly [![NPM version](https://img.shields.io/npm/v/@exercism/codemirror-lang-assembly.svg)](https://www.npmjs.org/package/@exercism/codemirror-lang-assembly)
 
-## This fork
+[ [**CHANGELOG**](CHANGELOG.md) ]
 
-This is Exercism's fork of
-[`@codincod/codemirror-lang-assembly`](https://codeberg.org/reeven/codemirror-lang-assembly)
-by CodinCod, released under the MIT license. Exercism uses it in the x86-64
-Assembly, ARM64 Assembly and MIPS Assembly editors on [exercism.org](https://exercism.org). Our changes are on
-the `main` branch, and are published as `@exercism/codemirror-lang-assembly`.
+This package implements assembly language support for the
+[CodeMirror](https://codemirror.net/) code editor, using a
+[Lezer](https://lezer.codemirror.net/) grammar written for this package.
+Exercism uses it in the x86-64 Assembly, ARM64 Assembly and MIPS Assembly
+editors on [exercism.org](https://exercism.org).
 
-The shared grammar still reads every assembler. The fork adds dialects to it.
-A dialect gives the tokenizer one instruction set's registers and directives
-in place of the shared lists. The first dialect is `x86`, which reads NASM as
-written for x86-64:
+It is not written for one assembler. It reads 8080, Z80, NASM, FASM, MASM, the
+GNU assembler in both its syntaxes, 68000, ARM and AArch64, 6502, MIPS, RISC-V,
+PDP-8 and the IBM 360 assemblers, because it is written for the shape all of
+them share rather than the vocabulary none of them do.
 
-- `x` and `a` are names, because x86 has no registers with those names.
-- `.loop` is always a local label, and `loop .zero` is an instruction.
-- `mov qword [x], 1` is an instruction. The shared grammar also reads this
-  correctly.
-- `%1` is a macro parameter (`MacroParameter`), and `%%done:` is a label.
-- `rep movsb` and `lock xadd` are one mnemonic each.
-- `db` after `times` or `at` is a directive.
+CodeMirror 6 has never shipped assembly, and no Lezer grammar for it existed
+anywhere before this one. What a CodeMirror 6 editor could offer until now was
+the CodeMirror 5 stream mode for the GNU assembler, which knows AT&T syntax and
+nothing else.
 
-The second dialect is `arm64`, which reads the GNU assembler as written for
-AArch64:
+This code is released under an [MIT license](LICENSE).
 
-- The registers are `x0` to `x30`, `w0` to `w30`, `sp`, `xzr`, `lr`, the
-  floating point and vector registers, and the SVE registers. A vector
-  register keeps its arrangement, so `v0.16b` is one register. `a` and `x` are
-  names.
-- Every directive starts with a dot, and `.loop` without a colon is a label.
-- `count .req x19` names `count`.
-- `lsl`, `uxtw` and the relocations in `:lo12:msg` are operand keywords.
-- A condition code such as `eq` is a keyword when it ends the line, as in
-  `csel x0, x1, x2, eq`. Anywhere else it is a name, so `hi` can still be an
-  alias in `ldr x0, [hi]`.
-- `1b` and `1f` refer to the numeric label `1:`.
+## Install
 
-The third dialect is `mips`, which reads MIPS32 as MARS assembles it. MARS
-is the simulator that runs the MIPS track's tests.
+```
+npm install @exercism/codemirror-lang-assembly
+```
 
-- Every register has a `$` in front: `$t0`, `$a0`, `$zero`, `$31` and
-  `$f12`. `$a0` is a register, never a hexadecimal number, and a word without
-  a `$`, such as `sp`, is a name.
-- `#` always opens a comment, so `#note` with no space after it is one too.
-- `%count` is a macro parameter, as in `.macro incr(%count)`, and
-  `.end_macro` closes the macro.
+## Usage
 
-In the shared grammar and every dialect, `#:lo12:msg`, `#~32` and a gas
-macro's `#\offset` are immediates, and `.copy_\name:` is one label.
+```javascript
+import {EditorView, basicSetup} from "codemirror"
+import {assembly} from "@exercism/codemirror-lang-assembly"
+
+const view = new EditorView({
+  parent: document.body,
+  doc: `	global	main
+	section	.text
+main:
+	push	rbp
+	mov	rbp, rsp
+	xor	eax, eax
+	lea	rdi, [fmt]
+	call	printf@PLT	; say it
+	leave
+	ret
+
+	section	.data
+fmt	db	"Hello, World!", 10, 0
+`,
+  extensions: [basicSetup, assembly()]
+})
+```
+
+Each Exercism track calls its own entry point:
+
+```javascript
+import {EditorView, basicSetup} from "codemirror"
+import {x86_64Assembly} from "@exercism/codemirror-lang-assembly"
+// or {arm64Assembly} or {mipsAssembly}
+
+new EditorView({
+  parent: document.body,
+  doc: `section .text\nglobal add\nadd:\n    mov rax, rdi\n    add rax, rsi\n    ret\n`,
+  extensions: [basicSetup, x86_64Assembly()]
+})
+```
+
+## Entry points and completion
 
 The package has four entry points:
 
-- `assembly()` is upstream's support for every assembler.
+- `assembly()` is the support for every assembler, using the shared grammar.
 - `x86_64Assembly()` is the support for x86-64 NASM, as used on Exercism's
   x86-64 Assembly track. It offers:
   - Completion of the x86-64 mnemonics where a statement starts, and of NASM's
@@ -111,101 +130,48 @@ The grammar reads `;` as a comment in every dialect. The GNU assembler for
 AArch64 reads it as a statement separator, but none of the track's solutions
 use it that way.
 
-### Adding another instruction set
+## Dialects
 
-The line structure lives in `src/assembly.grammar` and `src/tokens.ts`, and
-knows no instruction set. Each instruction set has its own files, such as these
-for x86-64 (ARM64 and MIPS have the same three, named `arm64-*` and `mips-*`):
+The shared grammar reads every assembler. The package also has dialects. A
+dialect gives the tokenizer one instruction set's registers and directives
+in place of the shared lists. The first dialect is `x86`, which reads NASM as
+written for x86-64:
 
-- `src/x86-64-vocabulary.ts` lists the registers, directives and size keywords
-  that the tokenizer reads, as a `Vocabulary`.
-- `src/x86-64-mnemonics.ts` lists the mnemonics offered by completion.
-- `src/x86-64.ts` builds the language, the completion and the snippets.
+- `x` and `a` are names, because x86 has no registers with those names.
+- `.loop` is always a local label, and `loop .zero` is an instruction.
+- `mov qword [x], 1` is an instruction. The shared grammar also reads this
+  correctly.
+- `%1` is a macro parameter (`MacroParameter`), and `%%done:` is a label.
+- `rep movsb` and `lock xadd` are one mnemonic each.
+- `db` after `times` or `at` is a directive.
 
-To add another one, such as RISC-V:
+The second dialect is `arm64`, which reads the GNU assembler as written for
+AArch64:
 
-1. Name a dialect in `@dialects` in the grammar, and declare its
-   `Dialect_<name>` term in `src/parser.terms.d.ts`.
-2. Write its vocabulary, and list it in `src/dialects.ts`. `src/vocabulary.ts`
-   describes each field. The optional fields cover a register suffix such as
-   ARM64's `.16b`, keywords that only count at the end of a line, gas's
-   `1b` and `1f`, registers written with a `$`, `#` as a comment and
-   `%name` macro parameters.
-3. Build its entry point from `assemblyCompletionSource` (in `src/complete.ts`)
-   and `assemblyLayout` (in `src/layout.ts`). Both take the instruction set's
-   own words. For a GNU assembler dialect, pass `labels: "gas"` to both, and
-   the comment markers to the layout as `lineComments`.
-4. Export it from `src/index.ts`, and add a test file in `test/`.
+- The registers are `x0` to `x30`, `w0` to `w30`, `sp`, `xzr`, `lr`, the
+  floating point and vector registers, and the SVE registers. A vector
+  register keeps its arrangement, so `v0.16b` is one register. `a` and `x` are
+  names.
+- Every directive starts with a dot, and `.loop` without a colon is a label.
+- `count .req x19` names `count`.
+- `lsl`, `uxtw` and the relocations in `:lo12:msg` are operand keywords.
+- A condition code such as `eq` is a keyword when it ends the line, as in
+  `csel x0, x1, x2, eq`. Anywhere else it is a name, so `hi` can still be an
+  alias in `ldr x0, [hi]`.
+- `1b` and `1f` refer to the numeric label `1:`.
 
-## Install
+The third dialect is `mips`, which reads MIPS32 as MARS assembles it. MARS
+is the simulator that runs the MIPS track's tests.
 
-```
-npm install @exercism/codemirror-lang-assembly
-```
+- Every register has a `$` in front: `$t0`, `$a0`, `$zero`, `$31` and
+  `$f12`. `$a0` is a register, never a hexadecimal number, and a word without
+  a `$`, such as `sp`, is a name.
+- `#` always opens a comment, so `#note` with no space after it is one too.
+- `%count` is a macro parameter, as in `.macro incr(%count)`, and
+  `.end_macro` closes the macro.
 
-Each Exercism track calls its own entry point:
-
-```javascript
-import {EditorView, basicSetup} from "codemirror"
-import {x86_64Assembly} from "@exercism/codemirror-lang-assembly"
-// or {arm64Assembly} or {mipsAssembly}
-
-new EditorView({
-  parent: document.body,
-  doc: `section .text\nglobal add\nadd:\n    mov rax, rdi\n    add rax, rsi\n    ret\n`,
-  extensions: [basicSetup, x86_64Assembly()]
-})
-```
-
-## Upstream README
-
-[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-assembly/src/branch/master/CHANGELOG.md) ]
-
-This package implements assembly language support for the
-[CodeMirror](https://codemirror.net/) code editor, using a
-[Lezer](https://lezer.codemirror.net/) grammar written for this package.
-
-It is not written for one assembler. It reads 8080, Z80, NASM, FASM, MASM, the
-GNU assembler in both its syntaxes, 68000, ARM and AArch64, 6502, MIPS, RISC-V,
-PDP-8 and the IBM 360 assemblers, because it is written for the shape all of
-them share rather than the vocabulary none of them do.
-
-CodeMirror 6 has never shipped assembly, and no Lezer grammar for it existed
-anywhere before this one. What a CodeMirror 6 editor could offer until now was
-the CodeMirror 5 stream mode for the GNU assembler, which knows AT&T syntax and
-nothing else.
-
-Written in part for [CodinCod](https://codincod.com/), a competitive coding
-platform, where it colours the editor people solve puzzles in.
-
-This code is released under an
-[MIT license](https://codeberg.org/reeven/codemirror-lang-assembly/src/branch/master/LICENSE).
-
-## Usage
-
-```javascript
-import {EditorView, basicSetup} from "codemirror"
-import {assembly} from "@codincod/codemirror-lang-assembly"
-
-const view = new EditorView({
-  parent: document.body,
-  doc: `	global	main
-	section	.text
-main:
-	push	rbp
-	mov	rbp, rsp
-	xor	eax, eax
-	lea	rdi, [fmt]
-	call	printf@PLT	; say it
-	leave
-	ret
-
-	section	.data
-fmt	db	"Hello, World!", 10, 0
-`,
-  extensions: [basicSetup, assembly()]
-})
-```
+In the shared grammar and every dialect, `#:lo12:msg`, `#~32` and a gas
+macro's `#\offset` are immediates, and `.copy_\name:` is one label.
 
 ## Coverage
 
@@ -324,6 +290,32 @@ x86-64 in gas syntax by assembling it, and
 grammar makes the same bet this one does: that the shape is worth more than the
 vocabulary.
 
+## Adding another instruction set
+
+The line structure lives in `src/assembly.grammar` and `src/tokens.ts`, and
+knows no instruction set. Each instruction set has its own files, such as these
+for x86-64 (ARM64 and MIPS have the same three, named `arm64-*` and `mips-*`):
+
+- `src/x86-64-vocabulary.ts` lists the registers, directives and size keywords
+  that the tokenizer reads, as a `Vocabulary`.
+- `src/x86-64-mnemonics.ts` lists the mnemonics offered by completion.
+- `src/x86-64.ts` builds the language, the completion and the snippets.
+
+To add another one, such as RISC-V:
+
+1. Name a dialect in `@dialects` in the grammar, and declare its
+   `Dialect_<name>` term in `src/parser.terms.d.ts`.
+2. Write its vocabulary, and list it in `src/dialects.ts`. `src/vocabulary.ts`
+   describes each field. The optional fields cover a register suffix such as
+   ARM64's `.16b`, keywords that only count at the end of a line, gas's
+   `1b` and `1f`, registers written with a `$`, `#` as a comment and
+   `%name` macro parameters.
+3. Build its entry point from `assemblyCompletionSource` (in `src/complete.ts`)
+   and `assemblyLayout` (in `src/layout.ts`). Both take the instruction set's
+   own words. For a GNU assembler dialect, pass `labels: "gas"` to both, and
+   the comment markers to the layout as `lineComments`.
+4. Export it from `src/index.ts`, and add a test file in `test/`.
+
 ## Building and testing
 
 ```
@@ -331,3 +323,8 @@ npm install   # installs the dependencies and builds the package into dist/
 npm run build # regenerates the parser, then rebuilds the package
 npm test      # builds the package, then runs the tests
 ```
+
+## Contributing
+
+Please read about how to [contribute to Exercism](https://exercism.org/docs/building).
+Be sure to read the Exercism [Code of Conduct](https://exercism.org/docs/using/legal/code-of-conduct).
