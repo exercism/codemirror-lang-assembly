@@ -1,3 +1,10 @@
+## 1.0.0
+
+This is Exercism's first release of the package, published as
+`@exercism/codemirror-lang-assembly`. It adds `x86`, `arm64` and `mips` dialects
+of the grammar, each with completion, folding and indentation for its
+instruction set.
+
 ## 0.2.0 (2026-08-13)
 
 Two things, and between them they were most of what this grammar could not read.
