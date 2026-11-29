@@ -137,6 +137,26 @@ To add another one, such as RISC-V:
    the comment markers to the layout as `lineComments`.
 4. Export it from `src/index.ts`, and add a test file in `test/`.
 
+## Install
+
+```
+npm install @exercism/codemirror-lang-assembly
+```
+
+Each Exercism track calls its own entry point:
+
+```javascript
+import {EditorView, basicSetup} from "codemirror"
+import {x86_64Assembly} from "@exercism/codemirror-lang-assembly"
+// or {arm64Assembly} or {mipsAssembly}
+
+new EditorView({
+  parent: document.body,
+  doc: `section .text\nglobal add\nadd:\n    mov rax, rdi\n    add rax, rsi\n    ret\n`,
+  extensions: [basicSetup, x86_64Assembly()]
+})
+```
+
 ## Upstream README
 
 [ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-assembly/src/branch/master/CHANGELOG.md) ]
@@ -303,3 +323,11 @@ x86-64 in gas syntax by assembling it, and
 [`tree-sitter-asm`](https://github.com/RubixDev/tree-sitter-asm), whose generic
 grammar makes the same bet this one does: that the shape is worth more than the
 vocabulary.
+
+## Building and testing
+
+```
+npm install   # installs the dependencies and builds the package into dist/
+npm run build # generates the parser and builds the package again
+npm test      # builds, then runs the tests
+```
