@@ -5,8 +5,8 @@
 This is Exercism's fork of
 [`@codincod/codemirror-lang-assembly`](https://codeberg.org/reeven/codemirror-lang-assembly)
 by CodinCod, released under the MIT license. Exercism uses it in the x86-64
-Assembly, ARM64 Assembly and MIPS Assembly editors on [exercism.org](https://exercism.org). Our changes live on
-the `exercism` branch, and are published as `@exercism/codemirror-lang-assembly`.
+Assembly, ARM64 Assembly and MIPS Assembly editors on [exercism.org](https://exercism.org). Our changes are on
+the `main` branch, and are published as `@exercism/codemirror-lang-assembly`.
 
 The shared grammar still reads every assembler. The fork adds dialects to it.
 A dialect gives the tokenizer one instruction set's registers and directives
@@ -15,8 +15,8 @@ written for x86-64:
 
 - `x` and `a` are names, because x86 has no registers with those names.
 - `.loop` is always a local label, and `loop .zero` is an instruction.
-- `mov qword [x], 1` is an instruction. The shared grammar also gets this
-  right now.
+- `mov qword [x], 1` is an instruction. The shared grammar also reads this
+  correctly.
 - `%1` is a macro parameter (`MacroParameter`), and `%%done:` is a label.
 - `rep movsb` and `lock xadd` are one mnemonic each.
 - `db` after `times` or `at` is a directive.
