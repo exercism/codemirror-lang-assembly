@@ -328,6 +328,6 @@ vocabulary.
 
 ```
 npm install   # installs the dependencies and builds the package into dist/
-npm run build # generates the parser and builds the package again
-npm test      # builds, then runs the tests
+npm run build # regenerates the parser, then rebuilds the package
+npm test      # builds the package, then runs the tests
 ```
